@@ -6,8 +6,26 @@ contrainte : l'application doit continuer à fonctionner dans un navigateur (Web
 Ce document est la **source de vérité de l'avancement**. Il est lu en début de session et mis à jour
 en fin de session.
 
-## État courant (mis à jour le 2026-11-27, session 26)
+## État courant (mis à jour le 2026-11-27, session 27)
 
+- **Version 2.0.0** (session 27, 2026-11-27, tout poussé par l'utilisateur) : licence MIT
+  (`LICENSE`), version 2.0.0 dans `package.json`, film de démonstration 4K publié sur YouTube
+  (https://youtu.be/VKYvO-whgE0) et README refait (vidéo, galerie, captures actuelles, toutes les
+  fonctionnalités des lots 1 à 5 et de G0 à G3 citées). Ajout d'un **mode cinématique**
+  (`js/cinematic/`, `window.osf.cinematic`) : trajectoires imposées au-dessus du relief et caméras
+  scriptées, rendu image par image à pas fixe ; `scripts/cinematic-record.js` enregistre des plans
+  en 4K 60 i/s ou des aperçus (`--preview`) ; le film se refait depuis `scripts/demo/` (voir son
+  README). Utile aussi pour juger le rendu en mouvement de façon reproductible : un plan rejoué donne
+  les mêmes images (seul le bruit temporel diffère). Rien n'a changé dans le rendu lui-même (seule
+  `AutoExposureNode.fixedDeltaTime` a été ajoutée, nulle hors du mode cinématique).
+- **Défauts du rendu relevés en tournant le film** (pistes pour le lot 6 ou L5.6/L5.7) : vu d'une
+  caméra posée au sol ou sur la neige, le relief proche paraît mou (résolution des tuiles
+  d'altitude) ; fjords étroits (Geirangerfjord : sol dessiné à 270 m sur l'eau), mésas (Monument
+  Valley) et petits canyons (Rainbow Canyon) donnent un relief aberrant ; la nuit noire rend le sol
+  comme une nappe brune uniforme et les lumières de ville vues de près sont médiocres (de loin, elles
+  rendent bien) ; une page qui enchaîne beaucoup de reconstructions du terrain (`reinit` vers des
+  lieux lointains) finit par dessiner des tuiles sans relief (contourné par l'enregistreur qui
+  rouvre l'application à chaque plan ; cause non cherchée).
 - **Lot 5 terminé** le 2026-11-26 à la demande de l'utilisateur, fusionné dans `main` le même jour à
   sa demande (avance rapide depuis `feat/render-terrain`) et poussé par lui. Faits : L5.1 (raccord exact des bords entre tuiles, altitudes
   dans un worker), L5.2 (geomorphing du relief et fondu de l'imagerie), L5.3 (ombres du relief et de
@@ -46,8 +64,8 @@ en fin de session.
   plus. Bilan dans **Mesures** (lignes « Clôture du lot 2 ») et constats visuels sous les tableaux.
 - **three.js** : r187 (import map d'`index.html`), mis à jour depuis r183 pour le TRAA compatible avec
   la profondeur inversée.
-- **Git** : lots 0 à 5 et lots de jeu G0 à G3 dans `main` (voir `git status -sb` pour les commits
-  non poussés : G3 fusionné le 2026-11-27, non poussé) ; les branches `feat/render-terrain` et
+- **Git** : lots 0 à 5, lots de jeu G0 à G3, livrée, mode cinématique et version 2.0.0 dans `main`,
+  poussés (2026-11-27) ; les branches `feat/render-terrain` et
   `feat/takeoff-landing` existent encore. Plus de worktree de comparaison : en
   recréer un si besoin (voir Outillage).
 - **Environnement local** : bundle three-tile construit, `npm install` fait (racine et
@@ -943,6 +961,9 @@ npm run render:summary -- benchmarks/render/<label>/benchmark-default.json bench
 
 ## Problèmes hors rendu relevés
 
+- Terrain : après de nombreuses reconstructions vers des lieux lointains dans la même page, des
+  tuiles s'affichent sans leur relief (constaté en enregistrant le film, session 27 ; cause non
+  cherchée, contournée en rouvrant la page).
 - Minicarte : les tuiles OpenStreetMap passées par le proxy renvoient 403 « Access blocked » (politique
   d'usage des tuiles OSM : User-Agent/Referer identifiables exigés, usage intensif interdit).
 
@@ -1285,6 +1306,20 @@ Constats visuels de la baseline (`docs/screenshots/render/baseline/`) :
 ## Journal des sessions
 
 <!-- Entrée la plus récente en haut. -->
+
+### 2026-11-27 (27)
+- Fait (à la demande de l'utilisateur) : film de démonstration 4K 60 i/s de 3 min 14 s sur la
+  musique « Audio Hertz — World War Outerspace » (46 plans : Chamonix, Mont-Blanc, stratosphère,
+  Yosemite, Grand Canyon, Everest, traversées de la couche nuageuse, heure bleue), monté sur le tempo
+  avec ffmpeg, publié par l'utilisateur sur YouTube. Mode cinématique dans l'application, enregistreur
+  image par image, découpage et montage versionnés (`scripts/demo/`, `demo/youtube/` pour les textes
+  et maquettes de miniature ; clips, rendus et images hors dépôt).
+- Version 2.0.0 sous licence MIT ; README mis à jour (lien de la vidéo, galerie, captures refaites en
+  JPG, fonctionnalités complétées, orthographe britannique). Tout poussé par l'utilisateur.
+- Choix de l'utilisateur pour le film : 4K, plein cadre 16:9 la plupart du temps (bandes 2.39
+  seulement dans les passages calmes), tour du monde, traversées de nuages, vue de très haut, pas de
+  villes de nuit vues de près, aucun plan au relief aberrant. Défauts relevés : voir État courant.
+- Prochaine étape : au choix de l'utilisateur (lot 6, G4, L5.6 / L5.7, vue cockpit).
 
 ### 2026-11-27 (26)
 - Fait (à la demande de l'utilisateur) : livrée Armée de l'Air de l'avion, construite par

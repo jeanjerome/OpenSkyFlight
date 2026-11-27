@@ -10,9 +10,9 @@ Ce document complète `docs/rendering-roadmap.md` (rendu) et suit les mêmes con
 
 ## État courant (mis à jour le 2026-11-27)
 
-- **Où reprendre** : G0 à G3 et le banc de pilotage sont faits et dans `main` (lot G3 fusionné en
-  avance rapide depuis `feat/takeoff-landing` le 2026-11-27, **non poussé** : `git status -sb`). La
-  suite est au choix de l'utilisateur en début de session : ses essais en vol (décollage d'une piste,
+- **Où reprendre** : G0 à G3 et le banc de pilotage sont faits et dans `main`, poussés avec la
+  version 2.0.0 (2026-11-27 ; mode cinématique et film de démonstration ajoutés, voir
+  `docs/rendering-roadmap.md`). La suite est au choix de l'utilisateur en début de session : ses essais en vol (décollage d'une piste,
   tour de piste, approche guidée, atterrissage, de jour et de nuit), puis le lot de rendu 6 (voir
   `docs/rendering-roadmap.md`) ou G4 (radar de nuit). Les branches `feat/takeoff-landing` et
   `feat/render-terrain` existent encore (à supprimer seulement à sa demande).
