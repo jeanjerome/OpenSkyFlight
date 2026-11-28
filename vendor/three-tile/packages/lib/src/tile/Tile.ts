@@ -21,8 +21,6 @@ import { FrustumEx } from "./FrustumEx";
 import { createChildren, LODAction, LODEvaluate } from "./util";
 import { curvatureDrop } from "./curvature";
 
-/** 最大下载线程数 */
-const MAXTHREADS = 10;
 /** 相机世界坐标 */
 const cameraWorldPosition = new Vector3();
 /** Point on the ground (y≈0) where the camera forward ray intersects — view center */
@@ -73,6 +71,16 @@ interface TTileEventMap extends Object3DEventMap {
  * 动态LOD（DLOD）地图瓦片类，用于表示地图中的一块瓦片，瓦片可以包含子瓦片，以四叉树方式管理。
  */
 export class Tile extends Object3D<TTileEventMap> {
+	/** Tiles whose elevation loads at the same time, in every map */
+	public static maxLoads = 10;
+
+	/**
+	 * Whether LOD distances are measured to the tile centre at the tile's mean
+	 * elevation, once loaded, instead of at sea level: over high ground the
+	 * tiles under a low camera then refine as they would over the sea
+	 */
+	public static lodFromGround = false;
+
 	/** 瓦片x坐标 */
 	public readonly x: number;
 	/** 瓦片y坐标 */
@@ -120,9 +128,18 @@ export class Tile extends Object3D<TTileEventMap> {
 		return this._subTiles;
 	}
 
+	/** Whether the tile's data is loading */
+	public get isLoading() {
+		return this._isLoading;
+	}
+
+	/** Tile centre at its mean elevation, once loaded (see Tile.lodFromGround) */
+	private _groundPoint: Vector3 | null = null;
+
 	/** 瓦片到相机的距离比例，用于 LOD 评估，值越小瓦片越密集 */
 	public get distRatio() {
-		const distToCamera = cameraWorldPosition.distanceTo(this._checkPoint);
+		const checkPoint = (Tile.lodFromGround && this._groundPoint) || this._checkPoint;
+		const distToCamera = cameraWorldPosition.distanceTo(checkPoint);
 		const ratio = distToCamera / this._sizeInWorld;
 		return this.inFrustum ? ratio * 0.8 : ratio * 2;
 	}
@@ -286,7 +303,7 @@ export class Tile extends Object3D<TTileEventMap> {
 		}
 
 		// （当前层级>地图最小层级 && 下载线程数<最大下载线程数）时下载或更新瓦片
-		if (this.z >= minLevel && loader.downloadingThreads < MAXTHREADS) {
+		if (this.z >= minLevel && loader.downloadingThreads < Tile.maxLoads) {
 			// 下载瓦片
 			if (!this.model) {
 				this._startLoad(loader);
@@ -421,10 +438,38 @@ export class Tile extends Object3D<TTileEventMap> {
 		this._isLoading = true;
 		this._model = await loader.load(this);
 		this._model.geometry.computeBoundingBox();
+		this._setGroundPoint();
 		this.isLeaf && this._checkVisible();
 		this._isLoading = false;
 		this._root.dispatchEvent({ type: "tile-loaded", tile: this });
 		this.add(this._model);
+	}
+
+	/** The tile centre raised to the mean elevation of the loaded geometry */
+	private _setGroundPoint() {
+		const elevation = (this._model?.geometry as { elevation?: { min: number; max: number } } | undefined)?.elevation;
+		if (!elevation || !Number.isFinite(elevation.min) || !Number.isFinite(elevation.max)) return;
+		// The model spans the tile, its elevations along its local Z
+		this._groundPoint = new Vector3(0, 0, (elevation.min + elevation.max) / 2).applyMatrix4(this.matrixWorld);
+	}
+
+	/**
+	 * Whether the tile has nothing left to load, morph or refine: loaded and
+	 * up to date, drawn at its own surface, and at the level of detail the
+	 * camera calls for (as computed by the last update)
+	 */
+	public isSettled(params: TileUpdateParames): boolean {
+		const { minLevel, maxLevel, maxLevelOf, LODThreshold } = params;
+		if (this._isLoading || (this._isDirty && this.inFrustum)) return false;
+		if (this.z >= minLevel && !this.model) return false;
+		if (this.showing && this.morph < 1) return false;
+		const parentMerging = this.parent instanceof Tile && this.parent._merging;
+		if (this._merging && !this.isLeaf) return false;
+		const max = maxLevelOf ? maxLevelOf(this.x, this.y, this.z) : maxLevel;
+		const action = LODEvaluate(this, minLevel, max, LODThreshold);
+		if (action === LODAction.create) return parentMerging;
+		if (action === LODAction.remove) return this.isLeaf;
+		return true;
 	}
 
 	/**
@@ -439,6 +484,7 @@ export class Tile extends Object3D<TTileEventMap> {
 		this._isLoading = true;
 		this._model = await loader.update(this.model, this, this._updateMaterial, this._updateGeometry);
 		this.model.geometry.computeBoundingBox();
+		this._setGroundPoint();
 		this._updateMaterial = false;
 		this._updateGeometry = false;
 		this._isLoading = false;

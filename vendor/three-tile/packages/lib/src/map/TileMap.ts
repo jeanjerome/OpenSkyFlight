@@ -86,6 +86,52 @@ export class TileMap extends Object3D<TileMapEventMap> {
 	 */
 	public maxLevelOf: ((x: number, y: number, z: number) => number) | null = null;
 
+	/** Tiles whose elevation loads at the same time (shared by every map) */
+	public get maxLoads() {
+		return Tile.maxLoads;
+	}
+	public set maxLoads(value: number) {
+		Tile.maxLoads = Math.max(1, Math.round(value));
+	}
+
+	/** Whether LOD distances are measured from the tiles' ground (shared by every map, see Tile.lodFromGround) */
+	public get lodFromGround() {
+		return Tile.lodFromGround;
+	}
+	public set lodFromGround(value: boolean) {
+		Tile.lodFromGround = value;
+	}
+
+	/**
+	 * Whether every tile has loaded, finished its morph and reached the level
+	 * of detail the camera of the last update calls for: until then, the view
+	 * still changes even when no elevation is downloading (imagery counts too)
+	 */
+	public get settled() {
+		const params = {
+			camera: null as unknown as Camera,
+			loader: this.loader,
+			minLevel: this.minLevel,
+			maxLevel: this.maxLevel,
+			maxLevelOf: this.maxLevelOf,
+			LODThreshold: this.LODThreshold,
+		};
+		let settled = true;
+		this.rootTile.traverse(tile => {
+			if (settled && tile instanceof Tile && !tile.isSettled(params)) settled = false;
+		});
+		return settled;
+	}
+
+	/** Tiles loading their elevation or imagery */
+	public get loadingTiles() {
+		let loading = 0;
+		this.rootTile.traverse(tile => {
+			if (tile instanceof Tile && tile.isLoading) loading++;
+		});
+		return loading;
+	}
+
 	public get maxLevel() {
 		return this._maxLevel;
 	}

@@ -95,6 +95,7 @@ export default class GeoTerrainManager {
     onChange((key, value) => {
       if (key === 'terrainLodThreshold' && this.tileMap) this.tileMap.LODThreshold = value;
       if (key === 'terrainMorphDuration' && this.tileMap) this.tileMap.morphDuration = value;
+      if (key === 'terrainMaxLoads' && this.tileMap) this.tileMap.maxLoads = value;
       if (key === 'hiResMode') this.reinit();
       if (key === 'snowColour') this.snowColour.setEnabled(value);
       if (key === 'textureMode') {
@@ -199,6 +200,7 @@ export default class GeoTerrainManager {
     // Higher keeps finer tiles further away
     this.tileMap.LODThreshold = CONFIG.terrainLodThreshold;
     this.tileMap.morphDuration = CONFIG.terrainMorphDuration;
+    this.tileMap.maxLoads = CONFIG.terrainMaxLoads;
     // The tile tree is updated by update(), not by the renderer: tiles shown
     // or hidden while rendering would be drawn with the morph and edges of the
     // previous frame, and every render of the scene (shadow maps included)
@@ -493,6 +495,48 @@ export default class GeoTerrainManager {
       total++;
     });
     return { total, byLevel };
+  }
+
+  /**
+   * Sharpness of the displayed terrain tiles in the view, by zoom level: the
+   * size on screen of one imagery texel (256 per tile side) at the tile's
+   * nearest point, for a view `heightPx` pixels high. A tile whose texels
+   * cover more than a pixel draws a blurred image, which only a finer level
+   * (when there is one) can sharpen.
+   * @param {THREE.PerspectiveCamera} camera
+   * @param {number} heightPx
+   * @returns {Object<number, { tiles: number, finest: number, texelPx: number[] }>}
+   *   per level: tiles, tiles at their finest level, and the texel size (px)
+   *   at its 10th, 50th and 90th percentiles
+   */
+  tileSharpness(camera, heightPx) {
+    const levels = {};
+    if (!this.tileMap) return levels;
+    const pxPerRadian = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    const eye = camera.getWorldPosition(new THREE.Vector3());
+    const ground = this.groundHeight(eye.x, eye.z) ?? 0;
+    const height = Math.max(1, eye.y - ground);
+    const size = new THREE.Vector3();
+    this.tileMap.rootTile.traverse((tile) => {
+      if (!tile.isTile || !tile.isLeaf || !tile.showing || !tile.inFrustum || !tile._bbox) return;
+      const box = tile._bbox;
+      box.getSize(size);
+      const dx = Math.max(box.min.x - eye.x, 0, eye.x - box.max.x);
+      const dz = Math.max(box.min.z - eye.z, 0, eye.z - box.max.z);
+      const distance = Math.hypot(dx, dz, height);
+      const texelPx = (Math.max(size.x, size.z) / 256 / distance) * pxPerRadian;
+      const level = (levels[tile.z] ??= { tiles: 0, finest: 0, texels: [] });
+      level.tiles++;
+      if (tile.z >= this.tileMap.maxLevelOf(tile.x, tile.y, tile.z)) level.finest++;
+      level.texels.push(texelPx);
+    });
+    for (const level of Object.values(levels)) {
+      const sorted = level.texels.sort((a, b) => a - b);
+      const at = (q) => Math.round(sorted[Math.floor(q * (sorted.length - 1))] * 100) / 100;
+      level.texelPx = [at(0.1), at(0.5), at(0.9)];
+      delete level.texels;
+    }
+    return levels;
   }
 
   getMeshes() {

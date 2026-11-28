@@ -7,8 +7,13 @@
 
 import { decodeTerrarium, HeightGrid, RunwayInput, setRunways, sourceRanges, tileData } from "./heights";
 
-/** Decoded source tiles kept for the edges of the tiles loaded next */
-const CACHE_SIZE = 400;
+/** Decoded source tiles kept for the edges of the tiles loaded next (set by the loader) */
+let cacheSize = 400;
+
+/** Settings sent by the loader */
+interface Settings {
+	cacheSize: number;
+}
 
 interface Request {
 	id: number;
@@ -41,13 +46,17 @@ function source(template: string, z: number, x: number, y: number): Promise<Heig
 			.catch(() => null);
 	}
 	cache.set(key, grid);
-	if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
+	while (cache.size > cacheSize) cache.delete(cache.keys().next().value as string);
 	return grid;
 }
 
-self.onmessage = async (message: MessageEvent<Request | { runways: RunwayInput[] }>) => {
+self.onmessage = async (message: MessageEvent<Request | Settings | { runways: RunwayInput[] }>) => {
 	if ("runways" in message.data) {
 		setRunways(message.data.runways);
+		return;
+	}
+	if ("cacheSize" in message.data) {
+		cacheSize = message.data.cacheSize;
 		return;
 	}
 	const { id, x, y, z, maxSource, template } = message.data;

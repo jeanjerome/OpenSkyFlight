@@ -507,6 +507,18 @@ export const SETTINGS = [
     format: (v) => v.toFixed(1),
   },
   {
+    key: 'terrainMaxLoads',
+    tab: 'dev',
+    section: 'Terrain',
+    label: 'Parallel tile loads',
+    help: 'Tiles whose elevation loads at the same time. More fills the view sooner, at the cost of longer frames while it loads.',
+    type: 'range',
+    min: 1,
+    max: 64,
+    step: 1,
+    format: (v) => String(v),
+  },
+  {
     key: 'terrainMorphDuration',
     tab: 'dev',
     section: 'Terrain',

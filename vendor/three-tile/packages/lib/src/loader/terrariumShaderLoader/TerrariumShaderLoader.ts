@@ -1,7 +1,7 @@
 /**
  * @description: Terrarium elevation loader.
  * Computes the elevation of every grid vertex from the Terrarium PNG tiles,
- * in a worker, into a float texture, and returns a flat grid geometry with
+ * in a pool of workers, into a float texture, and returns a flat grid geometry with
  * that texture in userData. The displacement happens on the GPU (TerrariumTSL).
  */
 
@@ -31,6 +31,21 @@ let currentRunways: RunwayInput[] = [];
 const loaders = new Set<TerrariumShaderLoader>();
 
 /**
+ * Workers of a loader: computing a tile takes several milliseconds, so that
+ * one worker alone holds back the loading of a view of a thousand tiles
+ */
+const WORKERS = Math.max(1, Math.min(6, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2));
+
+/** Decoded source tiles each worker keeps: 600 in all, about 160 MB */
+const WORKER_CACHE_SIZE = Math.ceil(600 / WORKERS);
+
+/** A worker of the pool, with its requests pending */
+interface PooledWorker {
+	worker: Worker;
+	pending: number;
+}
+
+/**
  * Terrarium elevation loader
  *
  * Every elevation is read from one function of the position on the globe:
@@ -57,7 +72,10 @@ const loaders = new Set<TerrariumShaderLoader>();
  * the grid of vertices is several times coarser.
  *
  * The source tiles are downloaded, decoded and kept by a worker, which
- * computes the elevations and normals off the main thread (see heights.worker).
+ * computes the elevations and normals off the main thread (see heights.worker),
+ * each tile in the worker with the fewest tiles pending. A tile's elevations
+ * depend only on its source tiles and the runways, whichever worker computes
+ * them.
  *
  * The ground is flattened under the runways set by `setRunways`, in that one
  * function of the position: tiles computed afterwards draw the runways flat,
@@ -71,7 +89,7 @@ export class TerrariumShaderLoader extends TileGeometryLoader {
 
 	public readonly dataType = "terrarium-shader";
 
-	private worker: Worker | null = null;
+	private workers: PooledWorker[] = [];
 	private requests = new Map<number, (result: HeightsResult) => void>();
 	private nextId = 0;
 
@@ -81,7 +99,7 @@ export class TerrariumShaderLoader extends TileGeometryLoader {
 	 */
 	public static setRunways(runways: RunwayInput[]): void {
 		currentRunways = runways;
-		for (const loader of loaders) loader.worker?.postMessage({ runways });
+		for (const loader of loaders) for (const { worker } of loader.workers) worker.postMessage({ runways });
 	}
 
 	protected async doLoad(_url: string, params: TileLoadClipParamsType): Promise<TileGeometry> {
@@ -114,20 +132,27 @@ export class TerrariumShaderLoader extends TileGeometryLoader {
 	}
 
 	private computeHeights(request: Omit<HeightsRequest, "id">): Promise<HeightsResult> {
-		if (!this.worker) {
-			this.worker = new HeightsWorker();
+		if (!this.workers.length) {
 			loaders.add(this);
-			this.worker.postMessage({ runways: currentRunways });
-			this.worker.onmessage = (event: MessageEvent<HeightsResult & { id: number }>) => {
-				const resolve = this.requests.get(event.data.id);
-				this.requests.delete(event.data.id);
-				resolve?.(event.data);
-			};
+			for (let i = 0; i < WORKERS; i++) {
+				const pooled: PooledWorker = { worker: new HeightsWorker(), pending: 0 };
+				pooled.worker.postMessage({ cacheSize: WORKER_CACHE_SIZE });
+				pooled.worker.postMessage({ runways: currentRunways });
+				pooled.worker.onmessage = (event: MessageEvent<HeightsResult & { id: number }>) => {
+					pooled.pending--;
+					const resolve = this.requests.get(event.data.id);
+					this.requests.delete(event.data.id);
+					resolve?.(event.data);
+				};
+				this.workers.push(pooled);
+			}
 		}
 		const id = this.nextId++;
+		const pooled = this.workers.reduce((best, w) => (w.pending < best.pending ? w : best));
+		pooled.pending++;
 		return new Promise(resolve => {
 			this.requests.set(id, resolve);
-			this.worker!.postMessage({ ...request, id });
+			pooled.worker.postMessage({ ...request, id });
 		});
 	}
 }
