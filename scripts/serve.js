@@ -77,6 +77,39 @@ const SOURCE_CONTENT_TYPE = {
   satellite: 'image/jpeg',
 };
 
+/**
+ * Tiles being fetched from their provider, by cache path: a tile asked for
+ * again before its first download has been stored waits for that download
+ * instead of fetching it a second time
+ */
+const inFlight = new Map();
+
+/** Download a tile from its provider and store it: { status, buffer } (buffer null on failure) */
+async function fetchTile(source, remoteUrl, cachePath, z, x) {
+  await acquireOutbound();
+  try {
+    const remote = await fetchFromProvider(remoteUrl);
+    if (!remote.ok) {
+      console.warn(`Tile not available (${remote.status}): ${remoteUrl}`);
+      return { status: remote.status, buffer: null };
+    }
+    const buffer = Buffer.from(await remote.arrayBuffer());
+    if (isStorableTile(source, remote)) {
+      const dir = join(CACHE_DIR, source, z, x);
+      await mkdir(dir, { recursive: true });
+      await writeFile(cachePath, buffer).catch((err) => console.warn(`Tile not stored: ${cachePath}: ${err.message}`));
+    } else {
+      console.warn(`Tile not cached (refused by the provider): ${remoteUrl}`);
+    }
+    return { status: 200, buffer };
+  } catch (err) {
+    console.warn(`Tile fetch failed: ${remoteUrl}: ${err.message}`);
+    return { status: 502, buffer: null, error: err.message };
+  } finally {
+    releaseOutbound();
+  }
+}
+
 async function serveTile(req, res, source, z, x, y) {
   const ext = source === 'satellite' ? 'jpg' : 'png';
   const cachePath = join(CACHE_DIR, source, z, x, `${y}.${ext}`);
@@ -100,36 +133,21 @@ async function serveTile(req, res, source, z, x, y) {
     return;
   }
 
-  const remoteUrl = urlFn(z, x, y);
-  await acquireOutbound();
-  try {
-    const remote = await fetchFromProvider(remoteUrl);
-    if (!remote.ok) {
-      res.writeHead(remote.status);
-      res.end(`Remote fetch failed: ${remote.status}`);
-      return;
-    }
-
-    const buffer = Buffer.from(await remote.arrayBuffer());
-
-    // Save to cache (fire and forget — don't block the response)
-    if (isStorableTile(source, remote)) {
-      const dir = join(CACHE_DIR, source, z, x);
-      mkdir(dir, { recursive: true })
-        .then(() => writeFile(cachePath, buffer))
-        .catch(() => {});
-    } else {
-      console.warn(`Tile not cached (refused by the provider): ${remoteUrl}`);
-    }
-
-    res.writeHead(200, { 'Content-Type': contentType, 'X-Cache': 'MISS' });
-    res.end(buffer);
-  } catch (err) {
-    res.writeHead(502);
-    res.end(`Proxy error: ${err.message}`);
-  } finally {
-    releaseOutbound();
+  let download = inFlight.get(cachePath);
+  const shared = Boolean(download);
+  if (!download) {
+    download = fetchTile(source, urlFn(z, x, y), cachePath, z, x).finally(() => inFlight.delete(cachePath));
+    inFlight.set(cachePath, download);
   }
+  const { status, buffer, error } = await download;
+  if (!buffer) {
+    res.writeHead(status);
+    res.end(error ? `Proxy error: ${error}` : `Remote fetch failed: ${status}`);
+    return;
+  }
+  // SHARED: served from a download another request started
+  res.writeHead(200, { 'Content-Type': contentType, 'X-Cache': shared ? 'SHARED' : 'MISS' });
+  res.end(buffer);
 }
 
 async function serveStatic(req, res, urlPath) {
