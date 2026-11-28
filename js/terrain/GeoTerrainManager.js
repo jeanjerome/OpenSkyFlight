@@ -15,6 +15,7 @@ import {
 import { CONFIG, onChange, update } from '../utils/config.js';
 import ElevationProvider from '../geo/ElevationProvider.js';
 import { createContourMapNodes } from './ContourMap.js';
+import SnowColour from './SnowColour.js';
 
 // Web Mercator constants (WGS84)
 const EARTH_RAD = 6378137;
@@ -69,6 +70,9 @@ export default class GeoTerrainManager {
     this._airportAreas = [];
     /** Paints the runways over the satellite imagery of the tiles loaded (see RunwayMarkings), set by the app */
     this.runwayMarkings = null;
+    /** Takes the green cast out of the snow of the satellite imagery (see SnowColour) */
+    this.snowColour = new SnowColour();
+    this.snowColour.setEnabled(CONFIG.snowColour);
     /** @deprecated Alias for backwards compat — use tileMap */
     this.mapView = null;
     this.elevationProvider = new ElevationProvider();
@@ -92,6 +96,7 @@ export default class GeoTerrainManager {
       if (key === 'terrainLodThreshold' && this.tileMap) this.tileMap.LODThreshold = value;
       if (key === 'terrainMorphDuration' && this.tileMap) this.tileMap.morphDuration = value;
       if (key === 'hiResMode') this.reinit();
+      if (key === 'snowColour') this.snowColour.setEnabled(value);
       if (key === 'textureMode') {
         const newWireframe = GeoTerrainManager._isSynthetic(value);
         if (newWireframe !== this._wireframeMode) {
@@ -118,6 +123,7 @@ export default class GeoTerrainManager {
     this.mapView = null;
 
     const effectiveZoom = CONFIG.hiResMode ? 18 : 15;
+    this.snowColour.setLatitude(lat);
     // Around airports the tiles may go down to the imagery's finest level
     // Read by the image loader for every tile, so a change applies to tiles loaded afterwards
     LoaderFactory.textureAnisotropy = Math.min(CONFIG.textureAnisotropy, this.renderer.getMaxAnisotropy());
@@ -245,6 +251,7 @@ export default class GeoTerrainManager {
       if (!mat.isMeshStandardNodeMaterial) continue;
       applyTerrariumElevation(mat);
       applyTerrariumImagery(mat);
+      if (CONFIG.textureMode === 'satellite') mat.colorNode = this.snowColour.correct(mat.colorNode);
       // Runways painted over the satellite imagery (the road map draws its own)
       if (this.runwayMarkings && CONFIG.textureMode === 'satellite') {
         mat.colorNode = this.runwayMarkings.paint(mat.colorNode);

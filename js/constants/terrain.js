@@ -86,3 +86,31 @@ export const SUN_ANGULAR_RADIUS = 0.00465;
 
 /** Lowest light elevation the shadows are cast at (tangent): below, the direct light has faded out */
 export const TERRAIN_SHADOW_MIN_ELEVATION = 0.01;
+
+/**
+ * Snow of the satellite imagery, whose colour drifts to green in the Esri
+ * mosaic (snow with less blue than green, and patches of mint-green snow in
+ * the shade): the green above the other two channels is taken out where the
+ * ground can only be snow, ice or rock. Above the tree line any colour is
+ * corrected, as no forest grows there (the shaded green snow is as dark as a
+ * forest); below it only bright and nearly grey surfaces, as glacier tongues.
+ * - treeline: altitude of the tree line (m) at latitude 28° and its fall per
+ *   degree of latitude toward the poles (4 000 m in the Himalaya, 3 000 m in
+ *   the Sierra Nevada, 2 100 m in the Alps)
+ * - above: from and to how far above the tree line the correction fades in (m)
+ * - luminance, saturation: linear luminance over which a surface counts as
+ *   bright, and the saturation (spread of the channels over their largest)
+ *   below which it counts as nearly grey
+ * - cyan: share of the red missing below the green and blue restored (the
+ *   glacier ice of the mosaic turns cyan where its green is taken out)
+ * - blue: share of the blue missing below the red and green restored on the
+ *   corrected surfaces, as snow under the sky is never warmer than white
+ */
+export const SNOW_COLOUR = {
+  treeline: { at28: 4000, perDegree: 105, lowest: 0 },
+  above: [0, 400],
+  luminance: [0.2, 0.4],
+  saturation: [0.35, 0.6],
+  cyan: 0.6,
+  blue: 0.5,
+};

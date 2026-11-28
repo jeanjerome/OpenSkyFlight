@@ -255,9 +255,9 @@ function finalPass(files, totalFrames) {
   const duration = totalFrames / FPS;
   const inputs = ['-f', 'concat', '-safe', '0', '-i', list, '-i', resolve(values.music)];
   const filters = [];
-  // Grade: a touch of contrast and colour, a soft vignette
+  // Grade: a touch of contrast and a soft vignette, without added saturation, which would push the greenish snow of the imagery further to green
   filters.push(
-    `[0:v]setpts=PTS-STARTPTS,eq=contrast=1.04:saturation=1.08:gamma=0.98,vignette=angle=PI/6:mode=forward,format=yuv420p[g]`,
+    `[0:v]setpts=PTS-STARTPTS,eq=contrast=1.04:gamma=0.98,vignette=angle=PI/6:mode=forward,format=yuv420p[g]`,
   );
   let label = 'g';
   TITLES.forEach(([id, , b0, b1], i) => {
