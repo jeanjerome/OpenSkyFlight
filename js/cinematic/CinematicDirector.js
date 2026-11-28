@@ -1,8 +1,37 @@
 import * as THREE from 'three';
 import FlightPath from './FlightPath.js';
 import BankProfile from './BankProfile.js';
-import { sample, shake } from './keyframes.js';
+import { isKeyed, sample, shake } from './keyframes.js';
 import GearSequence from '../flight/GearSequence.js';
+import { ALPHA_MAX } from '../constants/rafale.js';
+
+const DEG = Math.PI / 180;
+
+/** Time step of the table of the extra climb (s) */
+const CLIMB_STEP = 1 / 120;
+
+/** Half-span of the differences that give the roll rate and the change of the load (s) */
+const RATE_SPAN = 0.05;
+
+/** Roll rate that takes the full roll command of the elevons (rad/s) */
+const ROLL_RATE_FULL = 300 * DEG;
+/**
+ * Time constant of the roll (s): the roll rate follows the elevons with this
+ * lag, so the command leads the rate by as much (δ ∝ p + τ·dp/dt). The
+ * elevons deflect before the aircraft starts rolling, ease off while it rolls
+ * and check it before it stops.
+ */
+const ROLL_LAG = 0.25;
+
+/** Pitch command per g of load beyond 1 g, and its lead on the change of the load (s) */
+const PITCH_PER_G = 0.15;
+const PITCH_LEAD = 0.3;
+
+/**
+ * Share of the pitch command taken by the canards: twice the flight model's,
+ * as following the airflow takes back most of it and they would hardly move
+ */
+const CANARD_PITCH = 0.8;
 
 /**
  * Plays a cinematic shot: the aircraft flies an imposed path and the camera
@@ -13,12 +42,16 @@ import GearSequence from '../flight/GearSequence.js';
  * A shot is plain data:
  * - aircraft: { path: [{lat, lon, agl|msl}], speed, maxGradient, smoothing,
  *   minClearance, turnLimit, minLoad, maxLoad, maxBank, rollRate, invert, t0,
- *   core, reheat, gear, roll, alpha } or null (no aircraft). The path's
- *   options and its load limits are FlightPath's; maxBank, rollRate and
- *   invert shape the bank (see BankProfile).
+ *   core, reheat, gear, roll, pitch, surfaces, alpha } or null (no aircraft).
+ *   The path's options and its load limits are FlightPath's; maxBank,
+ *   rollRate and invert shape the bank (see BankProfile).
  *   t0 is the time along the path at the start of the shot; core, reheat and
- *   gear (0 up, 1 down) and roll (an extra roll about the flight path, °) are
- *   keyed values (see keyframes.js) over the shot's time.
+ *   gear (0 up, 1 down), roll (an extra roll about the flight path, °) and
+ *   pitch (an extra climb angle of the flight path, °: the aircraft rises by
+ *   it, as in the pull-up before a roll) are keyed values (see keyframes.js)
+ *   over the shot's time. surfaces ({pitch, roll, yaw, canard, slat,
+ *   airbrake}, each keyed) adds deflections, normalized, to those worked out
+ *   from the flight.
  * - camera: { type, fov, roll, shake, ... } with type
  *   - 'chase': attached to the aircraft, at `offset` [right, up, back] (m) in
  *     its frame as it was `lag` seconds before, banking with it by
@@ -66,6 +99,8 @@ export default class CinematicDirector {
     };
     this._lagFrame = cloneFrame(this._frame);
     this._aheadFrame = cloneFrame(this._frame);
+    this._behindFrame = cloneFrame(this._frame);
+    this._climb = null;
   }
 
   /**
@@ -115,6 +150,7 @@ export default class CinematicDirector {
         this._t0 = pass - shot.camera.passAt;
       }
     }
+    this._climb = this.path && isKeyed(shot.aircraft.pitch) ? this._climbTable(shot) : null;
     return {
       pathDuration: this.path?.duration ?? null,
       t0: this._t0,
@@ -221,23 +257,58 @@ export default class CinematicDirector {
   }
 
   /**
+   * Height gained over the shot's time by the extra climb angle (`pitch`),
+   * every CLIMB_STEP from a little before the shot to a little after it
+   */
+  _climbTable(shot) {
+    const keys = shot.aircraft.pitch;
+    const from = -6;
+    const to = (shot.duration ?? 10) + 6;
+    const n = Math.ceil((to - from) / CLIMB_STEP) + 1;
+    const rise = (tau) => this.path.speedAt(this._t0 + tau) * Math.tan(sample(keys, tau) * DEG);
+    const heights = new Float64Array(n);
+    // Zero at the start of the shot, integrated each way from it
+    const zero = Math.round(-from / CLIMB_STEP);
+    for (let k = zero + 1; k < n; k++) {
+      const tau = from + k * CLIMB_STEP;
+      heights[k] = heights[k - 1] + ((rise(tau - CLIMB_STEP) + rise(tau)) / 2) * CLIMB_STEP;
+    }
+    for (let k = zero - 1; k >= 0; k--) {
+      const tau = from + k * CLIMB_STEP;
+      heights[k] = heights[k + 1] - ((rise(tau) + rise(tau + CLIMB_STEP)) / 2) * CLIMB_STEP;
+    }
+    return { from, heights };
+  }
+
+  /** Aircraft position at a time along its path, raised by the extra climb */
+  _aircraftAt(time, target) {
+    this.path.positionAt(time, target);
+    const climb = this._climb;
+    if (!climb) return target;
+    const h = climb.heights;
+    const f = Math.max(0, Math.min(h.length - 1, (time - this._t0 - climb.from) / CLIMB_STEP));
+    const i = Math.min(h.length - 2, Math.floor(f));
+    target.y += h[i] + (h[i + 1] - h[i]) * (f - i);
+    return target;
+  }
+
+  /**
    * Aircraft frame at a time along its path: flight direction, lift
    * direction (banked as BankProfile works out from the path) and the level
    * frame of its heading
    */
   _aircraftFrame(time, out = this._frame) {
-    const path = this.path;
     const [a, b, c] = this._fv;
     const h = 0.05;
     const H = 0.45;
-    path.positionAt(time, out.position);
-    path.positionAt(time + h, a);
-    path.positionAt(time - h, b);
+    this._aircraftAt(time, out.position);
+    this._aircraftAt(time + h, a);
+    this._aircraftAt(time - h, b);
     out.forward.subVectors(a, b).normalize();
     out.speed = a.distanceTo(b) / (2 * h);
     // Acceleration over a longer span, smoother, with gravity, across the flight path
-    path.positionAt(time + H, a);
-    path.positionAt(time - H, b);
+    this._aircraftAt(time + H, a);
+    this._aircraftAt(time - H, b);
     c.copy(a)
       .add(b)
       .addScaledVector(out.position, -2)
@@ -304,14 +375,37 @@ export default class CinematicDirector {
     state.engines.reheat = sample(spec.reheat ?? 0, t);
     state.engines.mach = frame.speed / 330;
     this._gear.position = sample(spec.gear ?? 0, t);
-    // Control surfaces as a pilot would hold them: pull with the load, roll with the roll rate
-    const ahead = this._aircraftFrame(this._t0 + t + 0.1, this._aheadFrame);
-    const rollRate = wrap(ahead.bank - frame.bank) / 0.1;
-    const s = state.model.surfaces;
-    s.pitch = Math.max(-1, Math.min(1, (frame.load - 1) * 0.12));
-    s.canard = s.pitch * 0.6;
-    s.roll = Math.max(-1, Math.min(1, rollRate * 0.35));
+    this._surfaces(t, frame, alpha, state.model.surfaces);
     this.aircraft = state;
+  }
+
+  /**
+   * Control surfaces as the flight control system would move them for the
+   * flight: the elevons roll ahead of the roll rate and pitch ahead of the
+   * load, the canards follow the airflow and pitch with the elevons, the
+   * slats come down with the angle of attack; plus the shot's own deflections
+   */
+  _surfaces(t, frame, alpha, s) {
+    const h = RATE_SPAN;
+    const before = this._aircraftFrame(this._t0 + t - h, this._behindFrame);
+    const ahead = this._aircraftFrame(this._t0 + t + h, this._aheadFrame);
+    const rateBefore = wrap(frame.bank - before.bank) / h;
+    const rateAhead = wrap(ahead.bank - frame.bank) / h;
+    const rollRate = (rateBefore + rateAhead) / 2;
+    const rollAcceleration = (rateAhead - rateBefore) / h;
+    const loadChange = (ahead.load - before.load) / (2 * h);
+    s.roll = clamp((rollRate + ROLL_LAG * rollAcceleration) / ROLL_RATE_FULL, -1, 1);
+    s.pitch = clamp(PITCH_PER_G * (frame.load - 1 + PITCH_LEAD * loadChange), -1, 1);
+    s.canard = clamp(-alpha / ALPHA_MAX + CANARD_PITCH * s.pitch, -1, 1);
+    s.slat = clamp((alpha - 0.09) / 0.26, 0, 1);
+    s.yaw = 0;
+    s.airbrake = 0;
+    const extra = this.shot.aircraft.surfaces;
+    if (extra) {
+      for (const [name, value] of Object.entries(extra)) {
+        if (name in s) s[name] = clamp(s[name] + sample(value, t), name === 'slat' || name === 'airbrake' ? 0 : -1, 1);
+      }
+    }
   }
 
   _updateCamera(t) {
@@ -346,9 +440,9 @@ export default class CinematicDirector {
         const lag = spec.lag ?? 0.08;
         const lead = sample(spec.lead ?? 0, t);
         if (this.path) {
-          this.path.positionAt(this._t0 + t - lag, lookAt);
+          this._aircraftAt(this._t0 + t - lag, lookAt);
           if (lead) {
-            this.path.positionAt(this._t0 + t - lag + 0.1, a);
+            this._aircraftAt(this._t0 + t - lag + 0.1, a);
             lookAt.addScaledVector(a.sub(lookAt).normalize(), lead * this.path.speedAt(this._t0 + t));
           }
         } else {
@@ -476,6 +570,10 @@ export async function elevationSampler(provider, places) {
     const h = (i, j) => map[(iy + j) * 256 + ix + i];
     return h(0, 0) * (1 - ax) * (1 - ay) + h(1, 0) * ax * (1 - ay) + h(0, 1) * (1 - ax) * ay + h(1, 1) * ax * ay;
   };
+}
+
+function clamp(value, lo, hi) {
+  return Math.max(lo, Math.min(hi, value));
 }
 
 function round2(value) {

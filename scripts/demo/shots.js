@@ -552,7 +552,8 @@ export default [
     aircraft: { path: CLOUDS_WEST, speed: 240, t0: 6 },
     camera: { type: 'chase', offset: [3, 1, 22], look: [0, 1, -60], fov: 55, lag: 0.15, shake: 0.1 },
   }),
-  shot(28, 2, {
+  // A slight pull-up, the roll (360° in 2.8 s), then the wings overshoot level and settle
+  shot(28, 3, {
     name: 'c3-aileron-roll',
     origin: CHAMONIX,
     env: CLOUDS_LOW_SUN,
@@ -560,12 +561,21 @@ export default [
       path: CLOUDS_WEST,
       speed: 240,
       t0: 14,
+      pitch: [
+        [0.3, 0],
+        [1, 2.5],
+        [3.4, 0],
+        [4.1, 0.6],
+        [4.8, 0],
+      ],
       roll: [
-        [0.7, 0],
-        [2.3, 360],
+        [1, 0],
+        [3.8, 366],
+        [4.3, 359],
+        [4.8, 360],
       ],
     },
-    camera: { type: 'chase', offset: [-15, 1.5, 7], look: [0, 0, -6], fov: 50, lag: 0.1, bankFollow: 0, shake: 0.1 },
+    camera: { type: 'chase', offset: [-10, 4, 16], look: [0, 0, -4], fov: 42, lag: 0.1, bankFollow: 0, shake: 0.1 },
   }),
   shot(30, 2, {
     name: 'c4-cloud-dive',
