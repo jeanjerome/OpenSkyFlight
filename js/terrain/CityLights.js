@@ -262,7 +262,10 @@ export default class CityLights {
   update(camera, groundElevation, sunElevation, dt) {
     const cameraPosition = camera.position;
     const dusk = (CITY_LIGHTS_OFF_ELEVATION - sunElevation) / (CITY_LIGHTS_OFF_ELEVATION - CITY_LIGHTS_ON_ELEVATION);
-    this._level.value = CONFIG.textureMode === 'sar' ? 0 : THREE.MathUtils.smoothstep(dusk, 0, 1);
+    const off = CONFIG.textureMode === 'sar' || !CONFIG.cityLights;
+    this._level.value = off ? 0 : THREE.MathUtils.smoothstep(dusk, 0, 1);
+    // Lights switched off leave nothing for the eye to adapt to, at once
+    if (!CONFIG.cityLights) this.viewLuminance = 0;
 
     const geo = this.terrain.worldToGeo(cameraPosition.x, cameraPosition.z);
     if (geo) {

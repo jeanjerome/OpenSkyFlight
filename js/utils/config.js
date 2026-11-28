@@ -11,6 +11,7 @@ import { SETTINGS_BY_KEY } from './settingsSchema.js';
  * @property {string}  textureMode             - 'satellite' | 'osm' | 'sar' | 'elevation' (default: 'satellite')
  * @property {boolean} hiResMode              - Hi-res zoom 18 mode (default: false)
  * @property {boolean} snowColour             - Take the green cast out of the snow of the satellite imagery (default: true)
+ * @property {boolean} cityLights             - Lights of the towns and the countryside at night (default: true)
  *
  * Camera & flight:
  * @property {string}  flightMode             - 'simulation' (flight model) | 'exploration' (free flight) (default: 'simulation')
@@ -114,6 +115,7 @@ const CONFIG = {
   aerialPerspectiveVolume: true,
   hiResMode: false,
   snowColour: true,
+  cityLights: true,
 };
 
 /** Values before any stored, URL or user change */

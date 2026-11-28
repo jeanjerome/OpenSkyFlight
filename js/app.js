@@ -659,6 +659,7 @@ async function initApp() {
     update('showClouds', false);
     update('cloudCover', DEFAULTS.cloudCover);
     update('lensFlare', false);
+    update('cityLights', true);
     update('hiResMode', shot.env?.hiResMode ?? false);
     for (const [key, value] of Object.entries(shot.env ?? {})) update(key, value);
     volumetricClouds?.resetWind();
