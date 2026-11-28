@@ -185,6 +185,8 @@ const MOONLIGHT = {
  * the relief's shadows fall where the photos have theirs
  */
 const HIMALAYA = { dayOfYear: 320, timeOfDay: 9.7 };
+/** Sunrise behind Everest, seen from EVEREST_SUN_CAMERA: the sun just peeks out at the summit */
+const EVEREST_SUNRISE = { dayOfYear: 320, timeOfDay: 6.98, lensFlare: true };
 /** Morning clouds under the sun of the Chamonix imagery, which lights the massif from the side */
 /** A closed cloud deck over the Arve valley in the white morning light, to climb through */
 /** The sun 1.4° above the horizon, azimuth 60.6°, over a closed cloud deck */
@@ -467,6 +469,11 @@ const KHUMBU = [
 
 // Sunsets: a camera looking at the setting sun, the aircraft crossing its disc 3 km away
 const CANYON_SUN_CAMERA = { ...HOPI_POINT, msl: 2250 };
+/**
+ * 25 km west-north-west of Everest at 7,000 m, on the line of the sunrise of
+ * EVEREST_SUNRISE (azimuth 113.5°): the summit stands 3.8° high
+ */
+const EVEREST_SUN_CAMERA = at(28.0778, 86.6915, { msl: 7000 });
 /**
  * 18 km north-west of Mont Blanc, above the cloud deck (its tops reach 4,050 m):
  * the moon of MOONRISE rises just left of the summit, which stands 1.2° high
@@ -1012,6 +1019,24 @@ export default [
     env: SUNRISE_DECK,
     aircraft: { path: SUNRISE_CLIMB, speed: 250, maxGradient: 1.2, smoothing: 150, reheat: 1, t0: 13.3 },
     camera: { type: 'chase', offset: [-3, 3, 26], look: [0, 3, -60], fov: 58, lag: 0.25, bankFollow: 0.3, shake: 0.12 },
+  }),
+  shot(68, 4, {
+    name: 'f13-everest-sunrise',
+    origin: EVEREST,
+    env: EVEREST_SUNRISE,
+    // Across the sun's disc 2.5 km away, as it clears the ridge beside the summit
+    aircraft: { path: sunCrossing(EVEREST_SUN_CAMERA, EVEREST_SUNRISE, 2500), speed: 230, core: 0.85 },
+    camera: {
+      type: 'fixed',
+      at: EVEREST_SUN_CAMERA,
+      passAt: 3.7,
+      fov: 9,
+      lag: 0.1,
+      // Stops on the sun and the summit as the aircraft crosses it, which slips out of frame
+      release: 3.7,
+      releaseTime: 0.5,
+      follow: 0,
+    },
   }),
   shot(72, 2, {
     name: 'f2-everest-pass',
