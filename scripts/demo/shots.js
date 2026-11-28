@@ -105,7 +105,11 @@ const CANYON_GOLDEN = { dayOfYear: 200, timeOfDay: 18.3 };
 const AFTERGLOW = { dayOfYear: 200, timeOfDay: 19.75, showClouds: true, cloudAltitude: 2600, cloudCover: 0.45 };
 /** Blue hour: the sun 6° below the horizon, the first stars */
 const BLUE_HOUR = { dayOfYear: 200, timeOfDay: 20.3, showClouds: true, cloudAltitude: 2600, cloudCover: 0.4 };
-const HIMALAYA = { dayOfYear: 300, timeOfDay: 15.3 };
+/**
+ * The sun of the satellite imagery around Everest (azimuth 140°, elevation 33°):
+ * the relief's shadows fall where the photos have theirs
+ */
+const HIMALAYA = { dayOfYear: 320, timeOfDay: 9.7 };
 const MORNING_CLOUDS = { dayOfYear: 200, timeOfDay: 7.2, showClouds: true, cloudAltitude: 2200, cloudCover: 0.55 };
 
 // ---------------------------------------------------------------------------
