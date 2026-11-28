@@ -47,6 +47,16 @@ import PilotBot from './flight/PilotBot.js';
 import CinematicDirector, { elevationSampler } from './cinematic/CinematicDirector.js';
 import Stats from 'stats.js';
 
+/**
+ * Rows of the view the cinematic shots' level of detail is tuned at: taller
+ * views refine in proportion, the imagery texels then covering about a pixel
+ */
+const CINEMATIC_LOD_ROWS = 1440;
+/** Largest refinement of a narrow view's terrain, relative to the default field of view */
+const CINEMATIC_MAX_ZOOM_LOD = 8;
+/** Tiles loading at the same time during a cinematic shot, which the recorder waits for */
+const CINEMATIC_TILE_LOADS = 40;
+
 async function initApp() {
   // --- Settings: stored, then URL, then the technical values of the graphics settings ---
   bindQualitySettings(loadSettings());
@@ -241,10 +251,12 @@ async function initApp() {
 
   // --- Config listeners ---
   const hiresBadge = document.getElementById('hires-badge');
+  /** Whether a cinematic shot is loaded: the frames are captured without any overlay */
+  let capturing = false;
   const applyDisplay = () => {
     // The free exterior view shows the aircraft alone: the HUD reads as seen from behind
     hudCanvas.style.display = CONFIG.showHud && CONFIG.cameraMode !== 'orbit' ? 'block' : 'none';
-    hiresBadge.style.display = CONFIG.hiResMode ? 'block' : 'none';
+    hiresBadge.style.display = CONFIG.hiResMode && !capturing ? 'block' : 'none';
   };
   applyDisplay();
   onChange((key) => {
@@ -646,6 +658,8 @@ async function initApp() {
   async function loadShot(shot) {
     cinematic.active = true;
     cinematic.request = null;
+    capturing = true;
+    applyDisplay();
     const first = shot.aircraft?.path[0] ?? shot.camera.points?.[0] ?? shot.camera.at;
     const [lat, lon] = shot.origin ?? [first.lat, first.lon];
     if (Math.abs(lat - CONFIG.lat) > 1e-6 || Math.abs(lon - CONFIG.lon) > 1e-6 || !geoTerrainManager.tileMap) {
@@ -660,7 +674,8 @@ async function initApp() {
     update('cloudCover', DEFAULTS.cloudCover);
     update('lensFlare', false);
     update('cityLights', true);
-    update('hiResMode', shot.env?.hiResMode ?? false);
+    // The imagery's finest level everywhere, unless the shot says otherwise
+    update('hiResMode', shot.env?.hiResMode ?? true);
     for (const [key, value] of Object.entries(shot.env ?? {})) update(key, value);
     volumetricClouds?.resetWind();
     scenePipeline.autoExposureNode?.reset();
@@ -683,16 +698,12 @@ async function initApp() {
       load: (shot) => loadShot(shot),
       frame: (dt, renders) => cinematicFrame(dt, renders),
       time: () => cinematic.time,
-      // Tiles still downloading, or morphing between levels of detail
-      terrainBusy: () => {
-        // The terrain of the previous place stays until the new one shows
-        if (geoTerrainManager.pendingDownloads > 0 || geoTerrainManager._oldTileMap) return true;
-        let morphing = false;
-        geoTerrainManager.tileMap?.rootTile.traverse((tile) => {
-          if (tile.isTile && tile.showing && tile.morph < 1) morphing = true;
-        });
-        return morphing;
-      },
+      // Tiles still loading, morphing between levels of detail or to refine
+      // for the current view: the terrain of the previous place stays until
+      // the new one shows
+      terrainBusy: () => !geoTerrainManager.tileMap?.settled || Boolean(geoTerrainManager._oldTileMap),
+      // Tiles loading their elevation or imagery
+      tilesLoading: () => geoTerrainManager.tileMap?.loadingTiles ?? 0,
       // Ground elevation at places [[lat, lon], ...] from the elevation tiles the paths follow (m)
       elevations: async (places) => {
         const geo = places.map(([lat, lon]) => ({ lat, lon }));
@@ -722,7 +733,14 @@ async function initApp() {
       stop: () => {
         cinematic.active = false;
         cinematic.request = null;
-        if (geoTerrainManager.tileMap) geoTerrainManager.tileMap.LODThreshold = CONFIG.terrainLodThreshold;
+        capturing = false;
+        applyDisplay();
+        const tileMap = geoTerrainManager.tileMap;
+        if (tileMap) {
+          tileMap.LODThreshold = CONFIG.terrainLodThreshold;
+          tileMap.lodFromGround = false;
+          tileMap.maxLoads = CONFIG.terrainMaxLoads;
+        }
         camera.fov = DEFAULT_FOV;
         camera.updateProjectionMatrix();
         if (scenePipeline.autoExposureNode) scenePipeline.autoExposureNode.fixedDeltaTime = null;
@@ -790,6 +808,9 @@ async function initApp() {
     },
     // Displayed terrain tiles in the view, by zoom level
     tileLevels: () => geoTerrainManager.tileLevels(),
+    // Size on screen of an imagery texel of the displayed tiles, by zoom level
+    tileSharpness: () =>
+      geoTerrainManager.tileSharpness(camera, renderer.domElement.height * scenePipeline.renderScale),
     lastGpuTimeMs: () => gpuTimer.getLastGPUTimeMs(),
     // Draw calls and triangles of the last frame
     renderInfo: () => ({ drawCalls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles }),
@@ -1032,12 +1053,23 @@ async function initApp() {
   /** A frame of a cinematic shot, when one is requested; otherwise the terrain only keeps loading */
   function animateCinematic() {
     const request = cinematic.request;
-    // Finer terrain the narrower the view: a telephoto view sees distant
-    // ground as large as a wide one sees near ground
-    if (geoTerrainManager.tileMap) {
+    // Finer terrain the narrower and the taller the view, for the same
+    // imagery texel size on screen: a telephoto view sees distant ground as
+    // large as a wide one sees near ground, and the shots' LOD is tuned at
+    // CINEMATIC_LOD_ROWS. The distances are measured from the tiles' ground,
+    // so that the ground under a camera flying low over the mountains refines
+    // too, and the tiles load several at a time, the recorder waiting for them.
+    const tileMap = geoTerrainManager.tileMap;
+    if (tileMap) {
       const zoom = Math.tan((DEFAULT_FOV * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
-      const lod = CONFIG.terrainLodThreshold * (director.shot?.lodBoost ?? 1.25) * Math.min(3.5, Math.max(1, zoom));
-      geoTerrainManager.tileMap.LODThreshold = lod;
+      const rows = (renderer.domElement.height * scenePipeline.renderScale) / CINEMATIC_LOD_ROWS;
+      tileMap.LODThreshold =
+        CONFIG.terrainLodThreshold *
+        (director.shot?.lodBoost ?? 1.25) *
+        Math.min(CINEMATIC_MAX_ZOOM_LOD, Math.max(1, zoom)) *
+        Math.max(1, rows);
+      tileMap.lodFromGround = true;
+      tileMap.maxLoads = Math.max(CONFIG.terrainMaxLoads, CINEMATIC_TILE_LOADS);
     }
     const now = performance.now();
     const wallDt = Math.min((now - prevTime) / 1000, MAX_DELTA_TIME);

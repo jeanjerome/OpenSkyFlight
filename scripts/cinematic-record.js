@@ -109,7 +109,8 @@ async function openApp(shot) {
   const [lat, lon] = shot.origin ?? [first.lat, first.lon];
   url.searchParams.set('lat', String(lat));
   url.searchParams.set('lon', String(lon));
-  url.searchParams.set('hiResMode', String(Boolean(shot.env?.hiResMode)));
+  // The imagery's finest level everywhere, unless the shot says otherwise (as the application does)
+  url.searchParams.set('hiResMode', String(shot.env?.hiResMode ?? true));
   await page.goto(url.href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.osf !== undefined, null, { timeout: 60000 });
   // The scene alone: no overlay over the canvas
@@ -118,8 +119,9 @@ async function openApp(shot) {
 }
 
 /**
- * Wait until no tile download is pending, and with `settled` until no tile
- * morphs either, several checks in a row (ms waited, or -1 after maxMs)
+ * Wait until no tile loads its elevation or imagery, and with `settled` until
+ * every tile has also finished its morph and reached the level of detail of
+ * the view, several checks in a row (ms waited, or -1 after maxMs)
  */
 async function waitTiles(maxMs, settled = false) {
   const t0 = Date.now();
@@ -128,7 +130,7 @@ async function waitTiles(maxMs, settled = false) {
   const needed = settled ? 4 : 2;
   while (Date.now() - t0 < maxMs) {
     const busy = await page.evaluate(
-      (s) => (s ? window.osf.cinematic.terrainBusy() : window.osf.pendingTileDownloads() > 0),
+      (s) => (s ? window.osf.cinematic.terrainBusy() : window.osf.cinematic.tilesLoading() > 0),
       settled,
     );
     if (!busy && !waited) return 0;

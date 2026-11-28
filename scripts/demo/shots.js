@@ -94,7 +94,6 @@ const MATHER_POINT = at(36.0617, -112.1078);
 
 /** Summer afternoon: the sun in the south-west lights the north faces of the massif */
 const DAY = { dayOfYear: 200, timeOfDay: 14.8 };
-const DAY_LOW = { ...DAY, hiResMode: true };
 const SUNRISE = {
   dayOfYear: 200,
   timeOfDay: 5.25,
@@ -123,11 +122,11 @@ const CLOUDS_LOW_SUN = {
  * lit slopes
  */
 /** Chamonix valley: azimuth 155°, elevation 44° */
-const CHAMONIX_PHOTO = { dayOfYear: 260, timeOfDay: 10.8, hiResMode: true };
+const CHAMONIX_PHOTO = { dayOfYear: 260, timeOfDay: 10.8 };
 /** Yosemite Valley: azimuth 158°, elevation 37° */
-const YOSEMITE_PHOTO = { dayOfYear: 300, timeOfDay: 10.8, hiResMode: true };
+const YOSEMITE_PHOTO = { dayOfYear: 300, timeOfDay: 10.8 };
 /** Grand Canyon: azimuth 170°, elevation 35° */
-const CANYON_PHOTO = { dayOfYear: 320, timeOfDay: 11.4, hiResMode: true, lensFlare: true };
+const CANYON_PHOTO = { dayOfYear: 320, timeOfDay: 11.4, lensFlare: true };
 const CANYON_SUNSET = { dayOfYear: 200, timeOfDay: 18.9, lensFlare: true };
 /**
  * The night falls on the full moon of 2026 (day 210), which rises in the
