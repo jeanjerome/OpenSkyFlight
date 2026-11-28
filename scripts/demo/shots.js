@@ -3,6 +3,8 @@
 // Each shot starts at bar `bar` of the timeline (bar 0 is the first drop) and
 // lasts `bars` bars; it is recorded with a little more for the transitions.
 
+import * as THREE from 'three';
+import { eciToEcefMatrix, julianDate, moonDirectionECI } from '../../js/atmosphere/ephemeris.js';
 import { sunPosition } from '../../js/atmosphere/sunPosition.js';
 
 /** Length of a bar (s) and time of bar 0 in the music (s) */
@@ -47,17 +49,45 @@ function bend(a, corner, b, radius, n, extra = {}) {
   return [{ ...a, ...extra }, ...circle(centre, radius, b1 - side * 90, turn, n, extra), { ...b, ...extra }];
 }
 /**
- * A straight pass in front of the sun's disc: the camera at `camera` looks at
- * the sun of that day and time, the path crosses its line of sight `distance`
- * metres away, square to it
+ * A straight pass in front of a disc in the sky: the camera at `camera` looks
+ * toward `elevation` and `azimuth` (°), the path crosses its line of sight
+ * `distance` metres away, square to it, or `angle` degrees off it, moving away
+ * from the camera: the aircraft then drifts slowly across the disc, staying
+ * at its elevation. `along` are the distances of the path's points from the
+ * crossing (m).
  */
-function sunCrossing(camera, env, distance) {
-  const { elevation, azimuth } = sunPosition(camera.lat, env.dayOfYear, env.timeOfDay);
-  const crossing = offset(camera, azimuth, distance * Math.cos(elevation * RAD), {
-    msl: camera.msl + distance * Math.sin(elevation * RAD),
+function crossing(camera, { elevation, azimuth }, distance, angle = 90, along = [-3500, -1500, 0, 1500, 3500]) {
+  const el = elevation * RAD;
+  const a = angle * RAD;
+  // Unit sight vector s, its horizontal normal h: points at (distance + t·cos a)·s + t·sin a·h
+  return along.map((t) => {
+    const ds = distance + t * Math.cos(a);
+    return offset(offset(camera, azimuth, ds * Math.cos(el)), azimuth + 90, t * Math.sin(a), {
+      msl: camera.msl + ds * Math.sin(el),
+    });
   });
-  return [-3500, -1500, 0, 1500, 3500].map((d) => offset(crossing, azimuth + 90, d, { msl: crossing.msl }));
 }
+/** A pass in front of the sun of that day and time */
+const sunCrossing = (camera, env, distance) =>
+  crossing(camera, sunPosition(camera.lat, env.dayOfYear, env.timeOfDay), distance);
+/**
+ * Elevation and azimuth (°) of the moon seen from a place on a day and at a
+ * solar time, as the sky draws it (js/atmosphere/ephemeris.js)
+ */
+function moonPosition({ lat, lon }, dayOfYear, timeOfDay) {
+  const jd = julianDate(dayOfYear, timeOfDay, lon);
+  const moon = moonDirectionECI(jd, new THREE.Vector3()).applyMatrix4(eciToEcefMatrix(jd));
+  const up = new THREE.Vector3(Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD));
+  const east = new THREE.Vector3(-Math.sin(lon * RAD), Math.cos(lon * RAD), 0);
+  const north = new THREE.Vector3().crossVectors(up, east);
+  return {
+    elevation: Math.asin(moon.dot(up)) / RAD,
+    azimuth: (Math.atan2(moon.dot(east), moon.dot(north)) / RAD + 360) % 360,
+  };
+}
+/** A pass in front of the moon of that day and time */
+const moonCrossing = (camera, env, distance, angle, along) =>
+  crossing(camera, moonPosition(camera, env.dayOfYear, env.timeOfDay), distance, angle, along);
 
 /** Shots followed by a long transition: they run on for longer */
 const LONG_HANDLE = new Set([
@@ -136,6 +166,11 @@ const CANYON_SUNSET = { dayOfYear: 200, timeOfDay: 18.9, lensFlare: true };
 const AFTERGLOW = { dayOfYear: 210, timeOfDay: 19.57, showClouds: true, cloudAltitude: 2600, cloudCover: 0.45 };
 /** Blue hour: the sun 6° below the horizon, the first stars, the moon just risen */
 const BLUE_HOUR = { dayOfYear: 210, timeOfDay: 20.1, showClouds: true, cloudAltitude: 2600, cloudCover: 0.4 };
+/**
+ * The full moon rising in the east-south-east, 3° high, in the twilight
+ * opposite the sunset, over a sea of clouds
+ */
+const MOONRISE = { dayOfYear: 210, timeOfDay: 20, showClouds: true, cloudAltitude: 2600, cloudCover: 0.8 };
 /** Full night under the full moon (azimuth 153°, 20° high), the towns' lights off */
 const MOONLIGHT = {
   dayOfYear: 210,
@@ -421,6 +456,21 @@ const KHUMBU = [
 
 // Sunsets: a camera looking at the setting sun, the aircraft crossing its disc 3 km away
 const CANYON_SUN_CAMERA = { ...HOPI_POINT, msl: 2250 };
+/**
+ * 18 km north-west of Mont Blanc, above the cloud deck (its tops reach 4,050 m):
+ * the moon of MOONRISE rises just left of the summit, which stands 1.2° high
+ */
+const MOONRISE_CAMERA = at(45.9219, 6.6715, { msl: 4400 });
+/**
+ * 5 km south-east of Mont Blanc, above the cloud deck, the moon of MOONLIGHT
+ * behind it: the summit's Italian faces, lit by the moon, are those the sun
+ * of the imagery lights too
+ */
+const MOONLIT_CAMERA = offset(MONT_BLANC, 150, 5000, { msl: 4700 });
+/** From behind that camera, 40 m to its right and 10 m below, toward the summit */
+const MOONLIT_RUN = [-3000, -1000, 0, 1500, 3000].map((d) =>
+  offset(offset(MOONLIT_CAMERA, 60, 40), 330, d, { msl: MOONLIT_CAMERA.msl - 10 }),
+);
 
 // ---------------------------------------------------------------------------
 // Shots
@@ -863,6 +913,31 @@ export default [
     aircraft: { path: CLOUDS_WEST, speed: 230, reheat: 1, t0: 8 },
     camera: { type: 'chase', offset: [1.5, -2.2, 15], look: [0, 0.5, -30], fov: 52, lag: 0.1, shake: 0.12 },
   }),
+  shot(58, 2, {
+    name: 'e6-moonrise',
+    origin: CHAMONIX,
+    env: MOONRISE,
+    // Flying away 12° off the line of sight, it drifts across the disc at 1.3°/s;
+    // 2 km away, seen from behind, its silhouette (0.31°) fits inside the moon's disc (0.53°)
+    aircraft: {
+      path: moonCrossing(MOONRISE_CAMERA, MOONRISE, 2000, 12, [-1500, -1000, 0, 1500, 3500]),
+      speed: 220,
+      core: 0.85,
+      // On the moon's centre at 1.9 s: the path's closest point to the camera is its start, not the crossing
+      t0: 1500 / 220 - 1.9,
+    },
+    // Telephoto: follows the aircraft as the moon slides in, then stops on the
+    // moon as it crosses it, Mont Blanc's summit at the bottom
+    camera: {
+      type: 'fixed',
+      at: MOONRISE_CAMERA,
+      fov: 4.5,
+      lag: 0,
+      release: 1.9,
+      releaseTime: 0.5,
+      follow: 0,
+    },
+  }),
   shot(60, 1, {
     name: 'e4-strobe-side',
     origin: CHAMONIX,
@@ -896,6 +971,26 @@ export default [
       fov: 50,
       lag: 0.05,
       shake: 0.12,
+    },
+  }),
+
+  shot(62, 2, {
+    name: 'e7-moonlight',
+    origin: CHAMONIX,
+    env: MOONLIGHT,
+    // Just past the camera on afterburner, lights on, flying away toward the moonlit summit
+    aircraft: { path: MOONLIT_RUN, speed: 230, reheat: 1, core: 0.85 },
+    camera: {
+      type: 'fixed',
+      at: MOONLIT_CAMERA,
+      // Already 70 m past it as the shot starts: the camera has turned to face the summit
+      passAt: -0.3,
+      // Keeps the aircraft's size as it flies away: the frame tightens on Mont Blanc
+      zoom: 0.12,
+      zoomMin: 8,
+      zoomMax: 60,
+      lag: 0.1,
+      shake: 0.1,
     },
   }),
 
