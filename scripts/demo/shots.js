@@ -152,6 +152,15 @@ const MOONLIGHT = {
  */
 const HIMALAYA = { dayOfYear: 320, timeOfDay: 9.7 };
 /** Morning clouds under the sun of the Chamonix imagery, which lights the massif from the side */
+/** A closed cloud deck over the Arve valley in the white morning light, to climb through */
+const CLOUD_CEILING = {
+  dayOfYear: 200,
+  timeOfDay: 7.75,
+  showClouds: true,
+  cloudAltitude: 2600,
+  cloudCover: 1,
+  lensFlare: true,
+};
 const MORNING_CLOUDS = { dayOfYear: 260, timeOfDay: 10.8, showClouds: true, cloudAltitude: 2200, cloudCover: 0.55 };
 
 // ---------------------------------------------------------------------------
@@ -294,6 +303,23 @@ const CLOUD_PUNCH = [
   at(45.945, 6.77, { msl: 5300 }),
   at(45.94, 6.78, { msl: 6000 }),
 ];
+/**
+ * Down the Arve valley from Sallanches to Le Fayet, level 350 m above the
+ * floor under the cloud deck, then a pull-up at 40° to its base and a climb
+ * at about 17° through it, east-south-east, out into the sun with Mont Blanc
+ * ahead
+ */
+const CLOUD_PULL = at(45.914, 6.69);
+const CLOUD_CLIMB = [
+  at(45.9512, 6.6292, { msl: 900 }),
+  at(45.9308, 6.6485, { msl: 900 }),
+  at(45.9196, 6.6609, { msl: 900 }),
+  { ...CLOUD_PULL, msl: 900 },
+  offset(CLOUD_PULL, 105, 1900, { msl: 2500 }),
+  offset(CLOUD_PULL, 105, 4500, { msl: 3300 }),
+  offset(CLOUD_PULL, 105, 7500, { msl: 4000 }),
+];
+const CLOUD_CLIMB_OPTIONS = { speed: 230, maxGradient: 1, smoothing: 600 };
 /** West, into the afternoon sun, above the clouds */
 const CLOUDS_WEST = [
   at(45.87, 7.02, { msl: 4250 }),
@@ -598,7 +624,54 @@ export default [
     },
   }),
 
+  // b3, b4, c13a, c13b: one climb from under the cloud deck, through it, out into the sun
+  shot(19, 3, {
+    name: 'b3-under-deck',
+    origin: CHAMONIX,
+    env: CLOUD_CEILING,
+    aircraft: { path: CLOUD_CLIMB, ...CLOUD_CLIMB_OPTIONS, t0: 22 },
+    camera: { type: 'chase', offset: [6, -4, 30], look: [0, 2, -40], fov: 55, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
+  }),
+  shot(22, 2, {
+    name: 'b4-in-deck',
+    origin: CHAMONIX,
+    env: CLOUD_CEILING,
+    // Twice as fast: the grey inside the deck gives no sense of speed
+    speed: 2,
+    aircraft: { path: CLOUD_CLIMB, ...CLOUD_CLIMB_OPTIONS, t0: 41, reheat: 1 },
+    camera: {
+      type: 'chase',
+      offset: [2, 1.5, 18],
+      look: [0, 1, -40],
+      fov: 55,
+      lag: 0.15,
+      bankFollow: 0.3,
+      shake: 0.12,
+    },
+  }),
   // ===== Drop B: out of the clouds, Yosemite, the Grand Canyon =====
+  shot(24, 2, {
+    name: 'c13a-cloud-breakout',
+    origin: CHAMONIX,
+    env: CLOUD_CEILING,
+    aircraft: { path: CLOUD_CLIMB, ...CLOUD_CLIMB_OPTIONS, reheat: 1 },
+    camera: {
+      type: 'fixed',
+      at: { pathTime: 51, side: -200, msl: 3300 },
+      passAt: 1.2,
+      zoom: 0.2,
+      zoomMin: 8,
+      zoomMax: 50,
+      lag: 0.1,
+    },
+  }),
+  shot(26, 2, {
+    name: 'c13b-climb-into-sun',
+    origin: CHAMONIX,
+    env: CLOUD_CEILING,
+    aircraft: { path: CLOUD_CLIMB, ...CLOUD_CLIMB_OPTIONS, t0: 52, reheat: 1 },
+    camera: { type: 'chase', offset: [-4, 3, 28], look: [0, 1, -60], fov: 55, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
+  }),
   shot(28, 2, {
     name: 'c2-clouds-into-sun',
     origin: CHAMONIX,
