@@ -31,7 +31,7 @@ const LIMIT_ROUNDS = 4;
 
 /**
  * A smooth path through control points, flown at a speed that may change
- * over time. The horizontal track is a centripetal Catmull-Rom spline through
+ * over time, measured along the path, its climbs and descents included. The horizontal track is a centripetal Catmull-Rom spline through
  * the points. Each point sets the altitude there, above sea level (`msl`) or
  * above the ground (`agl`); between two points it eases from one to the
  * other. Above the ground the altitude follows the relief as a pilot would:
@@ -132,12 +132,13 @@ export default class FlightPath {
     /** Largest sideways load and range of vertical load of the path at its top speed (g) */
     this.loads = { turn: maxCurvature(xs, zs) * ((top * top) / G), vertical: [lowLoad, highLoad] };
 
-    // Distance flown against time
+    // Distance flown against time, the speed along the climbs and descents:
+    // the distances are measured on the map, a climb covers less of them
     const distances = [0];
     let s = 0;
     let t = 0;
     while (s < this.length) {
-      s += sample(speed, t + TIME_STEP / 2, 'smooth') * TIME_STEP;
+      s += sample(speed, t + TIME_STEP / 2, 'smooth') * TIME_STEP * this._mapShare(s);
       t += TIME_STEP;
       distances.push(s);
     }
@@ -146,13 +147,27 @@ export default class FlightPath {
     this.duration = t;
   }
 
-  /** Distance flown at time t (m); past either end, at the speed there */
+  /**
+   * Share of the distance flown that the map shows at a distance along the
+   * path: the cosine of its climb or descent there
+   */
+  _mapShare(s) {
+    const ys = this.ys;
+    const k = Math.max(1, Math.min(ys.length - 2, Math.round(s / STEP)));
+    const slope = (ys[k + 1] - ys[k - 1]) / (2 * STEP);
+    return 1 / Math.sqrt(1 + slope * slope);
+  }
+
+  /** Distance along the map flown at time t (m); past either end, at the speed and slope there */
   distanceAt(t) {
     const d = this._distances;
-    if (t <= 0) return t * sample(this.speed, 0);
+    if (t <= 0) return t * sample(this.speed, 0) * this._mapShare(0);
     const f = t / TIME_STEP;
     const i = Math.floor(f);
-    if (i >= d.length - 1) return d[d.length - 1] + (t - (d.length - 1) * TIME_STEP) * sample(this.speed, t);
+    if (i >= d.length - 1) {
+      const end = d[d.length - 1];
+      return end + (t - (d.length - 1) * TIME_STEP) * sample(this.speed, t) * this._mapShare(end);
+    }
     return d[i] + (d[i + 1] - d[i]) * (f - i);
   }
 
