@@ -187,6 +187,15 @@ const MOONLIGHT = {
 const HIMALAYA = { dayOfYear: 320, timeOfDay: 9.7 };
 /** Morning clouds under the sun of the Chamonix imagery, which lights the massif from the side */
 /** A closed cloud deck over the Arve valley in the white morning light, to climb through */
+/** The sun 1.4° above the horizon, azimuth 60.6°, over a closed cloud deck */
+const SUNRISE_DECK = {
+  dayOfYear: 200,
+  timeOfDay: 4.6,
+  showClouds: true,
+  cloudAltitude: 2600,
+  cloudCover: 1,
+  lensFlare: true,
+};
 const CLOUD_CEILING = {
   dayOfYear: 200,
   timeOfDay: 7.75,
@@ -308,15 +317,17 @@ const SUNRISE_RUN = [
   at(45.838, 6.78, { msl: 3800 }),
   at(45.835, 6.7, { msl: 3800 }),
 ];
-/** Climb out of the cloud sea into the rising sun */
-const SUNRISE_CLIMB = [
-  at(45.88, 6.64, { msl: 2600 }),
-  at(45.882, 6.652, { msl: 3100 }),
-  at(45.884, 6.664, { msl: 3600 }),
-  at(45.886, 6.676, { msl: 4100 }),
-  at(45.888, 6.688, { msl: 4600 }),
-  at(45.89, 6.7, { msl: 5100 }),
-];
+/**
+ * Out of a closed cloud deck straight into the rising sun: level inside the
+ * deck, then a steady 20° climb, on one heading, the sun's at SUNRISE_DECK.
+ * Sampled every 250 m: the altitude eases between points, so that a climb
+ * set by distant points only would rise in steps.
+ */
+const SUNRISE_HEADING = 60.6;
+const SUNRISE_CLIMB = Array.from({ length: 41 }, (_, i) => {
+  const d = i * 250;
+  return offset(at(45.86, 6.6), SUNRISE_HEADING, d, { msl: 2900 + Math.max(0, d - 2500) * Math.tan(20 * RAD) });
+});
 
 /** Cruising in the stratosphere */
 const STRATO_RUN = [at(45.7, 6.5, { msl: 17000 }), at(45.85, 6.85, { msl: 17000 }), at(46.0, 7.2, { msl: 17000 })];
@@ -998,8 +1009,8 @@ export default [
   shot(64, 4, {
     name: 'f1-sunrise-climb',
     origin: CHAMONIX,
-    env: SUNRISE,
-    aircraft: { path: SUNRISE_CLIMB, speed: 250, maxGradient: 1.2, smoothing: 150, reheat: 1, t0: 4.2 },
+    env: SUNRISE_DECK,
+    aircraft: { path: SUNRISE_CLIMB, speed: 250, maxGradient: 1.2, smoothing: 150, reheat: 1, t0: 13.3 },
     camera: { type: 'chase', offset: [-3, 3, 26], look: [0, 3, -60], fov: 58, lag: 0.25, bankFollow: 0.3, shake: 0.12 },
   }),
   shot(72, 2, {
