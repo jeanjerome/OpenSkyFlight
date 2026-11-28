@@ -720,7 +720,7 @@ export default [
       type: 'chase',
       offset: [
         [0, [-38, 4, 18]],
-        [4.3, [-26, 2, -18]],
+        [6.1, [-24, 2, -30]],
       ],
       look: [0, 0, 0],
       fov: 45,
@@ -737,8 +737,8 @@ export default [
     camera: {
       type: 'chase',
       offset: [
-        [0, [-110, 10, 50]],
-        [4.3, [-110, 10, -50]],
+        [0, [-110, 10, 85]],
+        [7.9, [-110, 10, -85]],
       ],
       look: [0, 0, 0],
       fov: 30,
@@ -762,6 +762,22 @@ export default [
       fov: 52,
       lag: 0.05,
       bankFollow: 0.3,
+      shake: 0.1,
+    },
+  }),
+  shot(42, 2, {
+    name: 'c15-canyon-fixed',
+    origin: GRAND_CANYON,
+    env: CANYON_PHOTO,
+    aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, reheat: 1 },
+    camera: {
+      type: 'fixed',
+      at: { pathTime: 25, side: -300, msl: 1330 },
+      passAt: 3,
+      zoom: 0.15,
+      zoomMin: 8,
+      zoomMax: 60,
+      lag: 0.08,
       shake: 0.1,
     },
   }),
