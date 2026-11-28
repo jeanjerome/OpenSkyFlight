@@ -10,6 +10,9 @@ const DEG = Math.PI / 180;
 /** Time step of the table of the extra climb (s) */
 const CLIMB_STEP = 1 / 120;
 
+/** Step of the integration of a released fixed camera's aim (s) */
+const RELEASE_STEP = 1 / 120;
+
 /** Half-span of the differences that give the roll rate and the change of the load (s) */
 const RATE_SPAN = 0.05;
 
@@ -60,6 +63,10 @@ const CANARD_PITCH = 0.8;
  *     ahead, agl} beside the path), turning to follow the aircraft, `zoom`
  *     keeping it `zoom` of the frame height (fov between zoomMin and zoomMax);
  *     `passAt` shifts the path so the aircraft passes there at that shot time;
+ *     from shot time `release` on, it falls behind the aircraft: it keeps
+ *     only `follow` (0 by default, a still view) of the aircraft's angular
+ *     motion, eased in over `releaseTime` seconds (1 by default), so that the
+ *     aircraft slips out of frame and does not come back;
  *   - 'orbit': at `radius` (m) around the aircraft, `azimuth` (° from behind,
  *     clockwise seen from above) and `elevation` (°) in its heading frame;
  *   - 'path': flying its own path (`points`, `speed`) looking at the aircraft
@@ -408,6 +415,58 @@ export default class CinematicDirector {
     }
   }
 
+  /** Point the fixed camera aims at to follow the aircraft at a shot time, `lag` behind it and `lead` ahead */
+  _fixedTarget(t, target) {
+    const spec = this.shot.camera;
+    const lag = spec.lag ?? 0.08;
+    const lead = sample(spec.lead ?? 0, t);
+    this._aircraftAt(this._t0 + t - lag, target);
+    if (lead) {
+      const a = this._fv[0];
+      this._aircraftAt(this._t0 + t - lag + 0.1, a);
+      target.addScaledVector(a.sub(target).normalize(), lead * this.path.speedAt(this._t0 + t));
+    }
+    return target;
+  }
+
+  /**
+   * Aim of a released fixed camera: the azimuth and elevation of its target
+   * at the release, moved since by the share of each step of the target's
+   * own angular motion it keeps. Integrated from the release at every call,
+   * so that a shot time reads on its own. `target` (where it would aim
+   * following the aircraft) becomes the point aimed at, as far away.
+   */
+  _releasedAim(t, eye, target) {
+    const spec = this.shot.camera;
+    const follow = spec.follow ?? 0;
+    const span = spec.releaseTime ?? 1;
+    const p = this._fv[1];
+    const angles = (point) => {
+      const dx = point.x - eye.x;
+      const dz = point.z - eye.z;
+      return [Math.atan2(dx, -dz), Math.atan2(point.y - eye.y, Math.hypot(dx, dz))];
+    };
+    let [azimuth, elevation] = angles(this._fixedTarget(spec.release, p));
+    let aimAzimuth = azimuth;
+    let aimElevation = elevation;
+    const n = Math.ceil((t - spec.release) / RELEASE_STEP);
+    const dt = (t - spec.release) / n;
+    for (let i = 1; i <= n; i++) {
+      const [az, el] = angles(this._fixedTarget(spec.release + i * dt, p));
+      const share = followShare((i - 0.5) * dt, follow, span);
+      aimAzimuth += share * wrap(az - azimuth);
+      aimElevation += share * (el - elevation);
+      azimuth = az;
+      elevation = el;
+    }
+    const distance = target.distanceTo(eye);
+    const c = Math.cos(aimElevation);
+    return target
+      .set(Math.sin(aimAzimuth) * c, Math.sin(aimElevation), -Math.cos(aimAzimuth) * c)
+      .multiplyScalar(distance)
+      .add(eye);
+  }
+
   _updateCamera(t) {
     const spec = this.shot.camera;
     const cam = this.camera;
@@ -437,14 +496,9 @@ export default class CinematicDirector {
       }
       case 'fixed': {
         this._fixedPosition(cam.position);
-        const lag = spec.lag ?? 0.08;
-        const lead = sample(spec.lead ?? 0, t);
         if (this.path) {
-          this._aircraftAt(this._t0 + t - lag, lookAt);
-          if (lead) {
-            this._aircraftAt(this._t0 + t - lag + 0.1, a);
-            lookAt.addScaledVector(a.sub(lookAt).normalize(), lead * this.path.speedAt(this._t0 + t));
-          }
+          this._fixedTarget(t, lookAt);
+          if (spec.release !== undefined && t > spec.release) this._releasedAim(t, cam.position, lookAt);
         } else {
           const w = this._toWorld(spec.look);
           lookAt.set(w.x, w.msl, w.z);
@@ -570,6 +624,15 @@ export async function elevationSampler(provider, places) {
     const h = (i, j) => map[(iy + j) * 256 + ix + i];
     return h(0, 0) * (1 - ax) * (1 - ay) + h(1, 0) * ax * (1 - ay) + h(0, 1) * (1 - ax) * ay + h(1, 1) * ax * ay;
   };
+}
+
+/**
+ * Share of the aircraft's angular motion a released camera keeps, `s`
+ * seconds after its release: from 1 down to `follow` over `span` (smoothstep)
+ */
+export function followShare(s, follow, span) {
+  const x = Math.min(1, Math.max(0, s / span));
+  return 1 - (1 - follow) * x * x * (3 - 2 * x);
 }
 
 function clamp(value, lo, hi) {

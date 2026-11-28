@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import CinematicDirector from '../js/cinematic/CinematicDirector.js';
+import CinematicDirector, { followShare } from '../js/cinematic/CinematicDirector.js';
 
 const R = 6371000;
 const DEG = Math.PI / 180;
@@ -65,4 +65,36 @@ test('the roll command leads the roll and checks it before it stops', async () =
   // Reversed while the aircraft still rolls, to stop it
   assert.ok(Math.sign(command(2.95)) === -Math.sign(command(1.5)), 'no check before the roll stops');
   assert.ok(Math.abs(command(4)) < 0.01);
+});
+
+test('a released camera keeps a share of the aircraft motion that eases down', () => {
+  assert.equal(followShare(0, 0.8, 1), 1);
+  assert.ok(Math.abs(followShare(0.5, 0.8, 1) - 0.9) < 1e-9);
+  assert.equal(followShare(1, 0.8, 1), 0.8);
+  assert.equal(followShare(5, 0.8, 1), 0.8);
+});
+
+test('a released fixed camera falls behind the aircraft, which never comes back to the centre', async () => {
+  const director = new CinematicDirector(flatTerrain([45, 6]));
+  director._groundSampler = async () => () => 0;
+  await director.prepare({
+    duration: 12,
+    aircraft: { path: [6, 6.03, 6.06].map((lon) => ({ lat: 45, lon, msl: 100 })), speed: 200 },
+    camera: { type: 'fixed', at: { lat: 44.992, lon: 6.03, msl: 100 }, passAt: 4, release: 5, follow: 0.8 },
+  });
+  // Angle between the camera's axis and the aircraft (rad)
+  const offAxis = (t) => {
+    director.update(t);
+    const axis = director._v[0].set(0, 0, -1).applyQuaternion(director.camera.quaternion);
+    const toAircraft = director._v[1].subVectors(director.aircraft.position, director.camera.position).normalize();
+    return axis.angleTo(toAircraft);
+  };
+  const before = offAxis(4.9);
+  let last = offAxis(5);
+  assert.ok(Math.abs(last - before) < 0.01);
+  for (let t = 5.5; t <= 12; t += 0.5) {
+    const now = offAxis(t);
+    assert.ok(now > last, `off axis ${now.toFixed(3)} rad at ${t} s, ${last.toFixed(3)} before`);
+    last = now;
+  }
 });

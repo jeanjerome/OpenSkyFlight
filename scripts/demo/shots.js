@@ -703,12 +703,35 @@ export default [
   }),
 
   // ===== Break B: sunset over the Grand Canyon =====
-  shot(48, 4, {
+  shot(48, 5, {
     name: 'd1-sunset-crossing',
     origin: GRAND_CANYON,
     env: CANYON_SUNSET,
-    aircraft: { path: sunCrossing(CANYON_SUN_CAMERA, CANYON_SUNSET, 800), speed: 200, core: 0.85 },
-    camera: { type: 'fixed', at: CANYON_SUN_CAMERA, passAt: 4.4, fov: 9, lag: 0.25 },
+    // Past the sun's disc the afterburner lights and the aircraft speeds away, out of frame as the shot ends
+    aircraft: {
+      path: sunCrossing(CANYON_SUN_CAMERA, CANYON_SUNSET, 800),
+      // Path time: it passes in front of the sun at 17.5 s
+      speed: [
+        [17.7, 200],
+        [21.7, 240],
+      ],
+      core: 0.85,
+      reheat: [
+        [4.6, 0],
+        [5.1, 1],
+      ],
+    },
+    camera: {
+      type: 'fixed',
+      at: CANYON_SUN_CAMERA,
+      passAt: 4.4,
+      fov: 9,
+      lag: 0.25,
+      // Falls behind the aircraft once past the sun: it slips out on the right as the shot ends
+      release: 4.8,
+      releaseTime: 1.5,
+      follow: 0.82,
+    },
   }),
   shot(52, 4, {
     name: 'd2-canyon-golden',
