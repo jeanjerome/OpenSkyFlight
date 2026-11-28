@@ -23,11 +23,14 @@ const MAX_TRACK_SMOOTHING = 3000;
 /** Last smoothing of the altitude profile, which rounds the joints of its arcs (m) */
 const FINISH_SMOOTHING = 30;
 
-/** Sweeps each way of the push-over limit: each lifts what the one before uncovered */
-const PUSH_SWEEPS = 3;
-
-/** Rounds of the push-over and pull-up limits */
-const LIMIT_ROUNDS = 4;
+/**
+ * Solver of the altitude profile within its load limits (see boundedProfile):
+ * its penalty, its most iterations, and the largest misses it accepts, in
+ * metres below the floor and as a share of a load limit
+ */
+const PROFILE_PENALTY = 1000;
+const PROFILE_ITERATIONS = 3000;
+const PROFILE_TOLERANCE = 0.02;
 
 /**
  * A smooth path through control points, flown at a speed that may change
@@ -42,8 +45,8 @@ const LIMIT_ROUNDS = 4;
  * At the path's highest speed the turns ask no more than `turnLimit` g of
  * sideways acceleration (the track is smoothed until they do), and the climbs
  * and descents keep the vertical load factor between `minLoad` and `maxLoad`
- * (the profile is raised where they would not): a fighter turns hard but not
- * in zigzags, and the relief no longer jolts its climbs and descents. A
+ * (the profile is the closest to the wanted one that keeps them, and
+ * stays above the ground): a fighter turns hard but not in zigzags, and the relief no longer jolts its climbs and descents. A
  * pilot crossing a crest without rolling inverted pushes over at about
  * −1 g at most (minLoad); one who rolls inverted pulls instead, which allows
  * a lower minLoad.
@@ -107,9 +110,8 @@ export default class FlightPath {
     }
 
     // Climbs and descents no steeper than the gradient (the highest cone over
-    // the targets), smoothed; then kept above the ground, and raised where it
-    // would push over harder than minLoad allows; then the bottoms of its
-    // pull-ups raised, so that the load stays below maxLoad
+    // the targets), smoothed; then the closest profile to it that only rises
+    // above it, stays above the ground and keeps within the load limits
     const slope = maxGradient * STEP;
     const ys = Float64Array.from(target);
     for (let k = 1; k < n; k++) ys[k] = Math.max(ys[k], ys[k - 1] - slope);
@@ -119,11 +121,7 @@ export default class FlightPath {
     for (let k = 0; k < n; k++) floor[k] = Math.max(wanted[k], groundAt[k] + minClearance);
     const push = ((1 - minLoad) * G) / (top * top);
     const pull = ((maxLoad - 1) * G) / (top * top);
-    // Each limit, met, can break the other where they meet: a few rounds settle them
-    let bounded = floor;
-    for (let round = 0; round < LIMIT_ROUNDS; round++) {
-      bounded = pullUpEnvelope(pushOverLimit(bounded, push * STEP * STEP), pull * STEP * STEP);
-    }
+    const bounded = boundedProfile(wanted, floor, push * STEP * STEP, pull * STEP * STEP);
     const heights = gaussian(bounded, FINISH_SMOOTHING / STEP);
     for (let k = 0; k < n; k++) heights[k] = Math.max(heights[k], groundAt[k] + minClearance * 0.8);
     this.ys = heights;
@@ -364,52 +362,116 @@ function verticalLoads(ys, speed) {
 }
 
 /**
- * Lowest profile above a series that never curves upward more than
- * `curvature` (per sample squared): with that curvature taken out, the
- * series' least concave majorant (its upper hull), the curvature put back.
- * Raises the bottoms of the pull-ups that are too tight and nothing else.
+ * Profile closest to `wanted` (least squares) that stays above `floor` and
+ * whose second difference stays between -push and pull (per sample squared):
+ * the alternating direction method of multipliers, its linear step a
+ * pentadiagonal system factored once. Where the wanted profile already keeps
+ * to them, it is returned as it is. Over a crest the profile becomes an arc
+ * centred on it; a step of the relief becomes a climb that starts before it.
  */
-function pullUpEnvelope(values, curvature) {
-  const n = values.length;
-  const bend = (k) => 0.5 * curvature * k * k;
-  // Upper hull of the points (k, values[k] - bend(k)), monotone chain
-  const hull = [];
-  for (let k = 0; k < n; k++) {
-    const y = values[k] - bend(k);
-    while (hull.length >= 2) {
-      const [x1, y1] = hull[hull.length - 2];
-      const [x2, y2] = hull[hull.length - 1];
-      // Drop the last point when it lies on or below the chord to the new one
-      if ((y2 - y1) * (k - x1) <= (y - y1) * (x2 - x1)) hull.pop();
-      else break;
+function boundedProfile(wanted, floor, push, pull) {
+  const n = wanted.length;
+  if (keepsTo(wanted, floor, push, pull)) return Float64Array.from(wanted);
+  // Second differences scaled so that their bounds are about 1, like metres for the floor
+  const scale = 1 / Math.max(push, pull);
+  const lo = -push * scale;
+  const hi = pull * scale;
+  const rho = PROFILE_PENALTY;
+  // The matrix of the linear step: I + rho (I + scale² DᵀD), D the second difference
+  const d0 = new Float64Array(n).fill(1 + rho);
+  const d1 = new Float64Array(n);
+  const d2 = new Float64Array(n);
+  const w = rho * scale * scale;
+  for (let k = 0; k < n - 2; k++) {
+    d0[k] += w;
+    d0[k + 1] += 4 * w;
+    d0[k + 2] += w;
+    d1[k] -= 2 * w;
+    d1[k + 1] -= 2 * w;
+    d2[k] += w;
+  }
+  const solve = pentadiagonalSolver(d0, d1, d2);
+  const y = Float64Array.from(wanted);
+  const z1 = new Float64Array(n);
+  const u1 = new Float64Array(n);
+  const z2 = new Float64Array(n - 2);
+  const u2 = new Float64Array(n - 2);
+  for (let i = 0; i < n; i++) z1[i] = Math.max(y[i], floor[i]);
+  const rhs = new Float64Array(n);
+  for (let it = 0; it < PROFILE_ITERATIONS; it++) {
+    for (let i = 0; i < n; i++) rhs[i] = wanted[i] + rho * (z1[i] - u1[i]);
+    for (let k = 0; k < n - 2; k++) {
+      const v = rho * scale * (z2[k] - u2[k]);
+      rhs[k] += v;
+      rhs[k + 1] -= 2 * v;
+      rhs[k + 2] += v;
     }
-    hull.push([k, y]);
+    solve(rhs, y);
+    let worst = 0;
+    for (let i = 0; i < n; i++) {
+      const v = y[i] + u1[i];
+      z1[i] = Math.max(v, floor[i]);
+      u1[i] = v - z1[i];
+      worst = Math.max(worst, floor[i] - y[i]);
+    }
+    for (let k = 0; k < n - 2; k++) {
+      const dy = scale * (y[k] - 2 * y[k + 1] + y[k + 2]);
+      const v = dy + u2[k];
+      z2[k] = Math.min(hi, Math.max(lo, v));
+      u2[k] = v - z2[k];
+      worst = Math.max(worst, (dy - hi) / scale / pull, (lo - dy) / scale / push);
+    }
+    if (it % 50 === 49 && worst < PROFILE_TOLERANCE) break;
   }
-  const out = new Float64Array(n);
-  let h = 0;
-  for (let k = 0; k < n; k++) {
-    while (h < hull.length - 2 && hull[h + 1][0] < k) h++;
-    const [x1, y1] = hull[h];
-    const [x2, y2] = hull[Math.min(h + 1, hull.length - 1)];
-    const y = x2 === x1 ? y1 : y1 + ((y2 - y1) * (k - x1)) / (x2 - x1);
-    out[k] = y + bend(k);
+  return y;
+}
+
+/** Whether a profile already stays above the floor and within the curvature bounds */
+function keepsTo(y, floor, push, pull) {
+  for (let i = 0; i < y.length; i++) if (y[i] < floor[i] - PROFILE_TOLERANCE) return false;
+  for (let k = 0; k < y.length - 2; k++) {
+    const d = y[k] - 2 * y[k + 1] + y[k + 2];
+    if (d < -push * (1 + PROFILE_TOLERANCE) || d > pull * (1 + PROFILE_TOLERANCE)) return false;
   }
-  return out;
+  return true;
 }
 
 /**
- * Raises a series where it curves downward more than `curvature` (per sample
- * squared), as little as that takes: sweeps both ways lift each sample to the
- * arc of that curvature drawn on from the two before it. Over a crest the
- * series becomes the arc a pilot holding the push limit would fly; elsewhere
- * it is left as it is.
+ * Solver of a symmetric positive definite pentadiagonal system, from its
+ * diagonal and its first and second off-diagonals: factored once (LDLᵀ), it
+ * solves for any right-hand side into `x`
  */
-function pushOverLimit(values, curvature) {
-  const n = values.length;
-  const out = Float64Array.from(values);
-  for (let sweep = 0; sweep < PUSH_SWEEPS; sweep++) {
-    for (let k = 2; k < n; k++) out[k] = Math.max(out[k], 2 * out[k - 1] - out[k - 2] - curvature);
-    for (let k = n - 3; k >= 0; k--) out[k] = Math.max(out[k], 2 * out[k + 1] - out[k + 2] - curvature);
+function pentadiagonalSolver(a0, a1, a2) {
+  const n = a0.length;
+  const d = new Float64Array(n);
+  const l1 = new Float64Array(n);
+  const l2 = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let di = a0[i];
+    if (i >= 1) di -= l1[i - 1] * l1[i - 1] * d[i - 1];
+    if (i >= 2) di -= l2[i - 2] * l2[i - 2] * d[i - 2];
+    d[i] = di;
+    if (i + 1 < n) {
+      let v = a1[i];
+      if (i >= 1) v -= l1[i - 1] * l2[i - 1] * d[i - 1];
+      l1[i] = v / di;
+    }
+    if (i + 2 < n) l2[i] = a2[i] / di;
   }
-  return out;
+  return (b, x) => {
+    for (let i = 0; i < n; i++) {
+      let v = b[i];
+      if (i >= 1) v -= l1[i - 1] * x[i - 1];
+      if (i >= 2) v -= l2[i - 2] * x[i - 2];
+      x[i] = v;
+    }
+    for (let i = 0; i < n; i++) x[i] /= d[i];
+    for (let i = n - 1; i >= 0; i--) {
+      let v = x[i];
+      if (i + 1 < n) v -= l1[i] * x[i + 1];
+      if (i + 2 < n) v -= l2[i] * x[i + 2];
+      x[i] = v;
+    }
+    return x;
+  };
 }
