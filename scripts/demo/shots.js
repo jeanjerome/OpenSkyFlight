@@ -27,6 +27,25 @@ const msl = (h) => (p) => ({ ...p, msl: h });
 function circle(centre, radius, from, sweep, n, extra) {
   return Array.from({ length: n + 1 }, (_, i) => offset(centre, from + (sweep * i) / n, radius, extra));
 }
+/** Compass bearing from `a` to `b` (°), on a local flat map */
+function bearing(a, b) {
+  const east = (b.lon - a.lon) * Math.cos(a.lat * RAD);
+  return (Math.atan2(east, b.lat - a.lat) / RAD + 360) % 360;
+}
+/**
+ * Two straight legs, `a` to `corner` and `corner` to `b`, joined by an arc of
+ * constant radius (m) tangent to both: one steady turn, `n` points on the arc
+ */
+function bend(a, corner, b, radius, n, extra = {}) {
+  const b1 = bearing(a, corner);
+  const b2 = bearing(corner, b);
+  const turn = ((b2 - b1 + 540) % 360) - 180;
+  const side = Math.sign(turn);
+  const tangent = radius * Math.tan((Math.abs(turn) * RAD) / 2);
+  const start = offset(corner, b1 + 180, tangent);
+  const centre = offset(start, b1 + side * 90, radius);
+  return [{ ...a, ...extra }, ...circle(centre, radius, b1 - side * 90, turn, n, extra), { ...b, ...extra }];
+}
 /**
  * A straight pass in front of the sun's disc: the camera at `camera` looks at
  * the sun of that day and time, the path crosses its line of sight `distance`
@@ -97,20 +116,43 @@ const CLOUDS_LOW_SUN = {
   cloudCover: 0.5,
   lensFlare: true,
 };
-const VALLEY_LIGHT = { dayOfYear: 200, timeOfDay: 16.6, hiResMode: true };
-const CANYON_GOLD = { dayOfYear: 200, timeOfDay: 17.3, hiResMode: true, lensFlare: true };
+/**
+ * The suns of the satellite imagery, measured by matching the shading of the
+ * relief to the brightness of the photos: the relief's shadows then fall where
+ * the photos have theirs, instead of baked shadows showing as black blocks on
+ * lit slopes
+ */
+/** Chamonix valley: azimuth 155°, elevation 44° */
+const CHAMONIX_PHOTO = { dayOfYear: 260, timeOfDay: 10.8, hiResMode: true };
+/** Yosemite Valley: azimuth 158°, elevation 37° */
+const YOSEMITE_PHOTO = { dayOfYear: 300, timeOfDay: 10.8, hiResMode: true };
+/** Grand Canyon: azimuth 170°, elevation 35° */
+const CANYON_PHOTO = { dayOfYear: 320, timeOfDay: 11.4, hiResMode: true, lensFlare: true };
 const CANYON_SUNSET = { dayOfYear: 200, timeOfDay: 18.9, lensFlare: true };
-const CANYON_GOLDEN = { dayOfYear: 200, timeOfDay: 18.3 };
+/**
+ * The night falls on the full moon of 2026 (day 210), which rises in the
+ * east-south-east as the sun sets and stays low, about 20° high late at night
+ */
 /** Just after sunset above the clouds, the massif in the afterglow */
-const AFTERGLOW = { dayOfYear: 200, timeOfDay: 19.75, showClouds: true, cloudAltitude: 2600, cloudCover: 0.45 };
-/** Blue hour: the sun 6° below the horizon, the first stars */
-const BLUE_HOUR = { dayOfYear: 200, timeOfDay: 20.3, showClouds: true, cloudAltitude: 2600, cloudCover: 0.4 };
+const AFTERGLOW = { dayOfYear: 210, timeOfDay: 19.57, showClouds: true, cloudAltitude: 2600, cloudCover: 0.45 };
+/** Blue hour: the sun 6° below the horizon, the first stars, the moon just risen */
+const BLUE_HOUR = { dayOfYear: 210, timeOfDay: 20.1, showClouds: true, cloudAltitude: 2600, cloudCover: 0.4 };
+/** Full night under the full moon (azimuth 153°, 20° high), the towns' lights off */
+const MOONLIGHT = {
+  dayOfYear: 210,
+  timeOfDay: 22.5,
+  showClouds: true,
+  cloudAltitude: 2600,
+  cloudCover: 0.4,
+  cityLights: false,
+};
 /**
  * The sun of the satellite imagery around Everest (azimuth 140°, elevation 33°):
  * the relief's shadows fall where the photos have theirs
  */
 const HIMALAYA = { dayOfYear: 320, timeOfDay: 9.7 };
-const MORNING_CLOUDS = { dayOfYear: 200, timeOfDay: 7.2, showClouds: true, cloudAltitude: 2200, cloudCover: 0.55 };
+/** Morning clouds under the sun of the Chamonix imagery, which lights the massif from the side */
+const MORNING_CLOUDS = { dayOfYear: 260, timeOfDay: 10.8, showClouds: true, cloudAltitude: 2200, cloudCover: 0.55 };
 
 // ---------------------------------------------------------------------------
 // Flight paths
@@ -126,6 +168,48 @@ const VALLEY = [
   at(45.99, 6.925),
 ].map(agl(60));
 const VALLEY_SW = [...VALLEY].reverse();
+/**
+ * Up the Chamonix valley from below the town, 130 m above the floor, one steady
+ * turn of 3 km radius where the valley bends at Chamonix (2 g at 240 m/s,
+ * about 20° of heading), then on toward Argentière
+ */
+const VALLEY_BEND = [
+  ...bend(at(45.9013, 6.8288), at(45.9225, 6.8705), at(45.9766, 6.9218), 3000, 8, { agl: 130 }),
+  at(45.9835, 6.9311, { agl: 130 }),
+];
+const VALLEY_BEND_OPTIONS = { speed: 240, smoothing: 350, maxGradient: 0.3 };
+
+/**
+ * East to west over the ridge above Vallorcine (2 070 m), down 750 m onto
+ * Le Buet, up the Bérard valley, then a pull-up to the vertical before the
+ * wall at its head. Slower at the ridge, then faster with the afterburner;
+ * the ridge is passed inverted, pulling toward the valley floor.
+ */
+const BERARD = [
+  at(46.026, 6.99, { agl: 150 }),
+  at(46.0245, 6.965, { agl: 150 }),
+  at(46.023, 6.946, { agl: 200 }),
+  at(46.0224, 6.9201, { agl: 150 }),
+  at(46.0187, 6.9055, { agl: 150 }),
+  at(46.0136, 6.8904, { agl: 150 }),
+  at(46.0057, 6.8782, { agl: 150 }),
+  at(46.003, 6.8743, { agl: 150 }),
+  at(45.9998, 6.8684, { msl: 2600 }),
+  at(45.9987, 6.8664, { msl: 3400 }),
+  at(45.9985, 6.866, { msl: 4200 }),
+];
+const BERARD_OPTIONS = {
+  // Path time: over the ridge at about 17 s
+  speed: [
+    [15, 200],
+    [24, 260],
+  ],
+  maxGradient: 3,
+  smoothing: 500,
+  minLoad: -3,
+  invert: true,
+  rollRate: 150,
+};
 
 /** Over the Brévent, down into the valley, up the Bossons glacier to the summit */
 const CROSS = [
@@ -377,35 +461,36 @@ export default [
     },
   }),
 
-  // ===== Drop A: the Chamonix valley at low level =====
+  // ===== Drop A: the Chamonix valley at low level, then over the ridge into the Bérard valley =====
+  // a1, a2, a3: one run up the valley, past a camera, into the bend, out toward Argentière
   shot(0, 2, {
     name: 'a1-valley-flyby',
     origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: { path: VALLEY, speed: 250, reheat: 1 },
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: VALLEY_BEND, ...VALLEY_BEND_OPTIONS, reheat: 1 },
     camera: {
       type: 'fixed',
-      at: { pathTime: 30, side: -150, agl: 2 },
-      passAt: 1.4,
+      at: { pathTime: 8, side: 300, agl: 15 },
+      passAt: 1.6,
       zoom: 0.3,
       zoomMin: 6,
-      zoomMax: 65,
+      zoomMax: 60,
       lag: 0.1,
-      shake: 0.15,
+      shake: 0.1,
     },
   }),
   shot(2, 2, {
     name: 'a2-valley-chase',
     origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: { path: VALLEY, speed: 240, smoothing: 350, t0: 6 },
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: VALLEY_BEND, ...VALLEY_BEND_OPTIONS, t0: 13.5 },
     camera: { type: 'chase', offset: [5, 2.5, 26], look: [0, 0, -30], fov: 55, lag: 0.15, shake: 0.12 },
   }),
   shot(4, 2, {
     name: 'a3-valley-front',
     origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: { path: VALLEY, speed: 240, smoothing: 350, t0: 14 },
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: VALLEY_BEND, ...VALLEY_BEND_OPTIONS, t0: 19 },
     camera: {
       type: 'chase',
       offset: [
@@ -419,84 +504,81 @@ export default [
       shake: 0.1,
     },
   }),
+  // a4 to a7: one flight over the ridge, down to Le Buet, up the Bérard valley to the vertical
   shot(6, 2, {
-    name: 'a4-brevent-dive',
+    name: 'a4-berard-ridge',
     origin: CHAMONIX,
-    env: DAY,
-    aircraft: { path: CROSS, ...CROSS_OPTIONS, t0: 16.5 },
-    camera: { type: 'chase', offset: [3, 6, 30], look: [0, -3, -80], fov: 60, lag: 0.25, bankFollow: 0.4, shake: 0.12 },
-  }),
-  shot(8, 2, {
-    name: 'a5-bossons-climb',
-    origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: {
-      path: CROSS,
-      ...CROSS_OPTIONS,
-      t0: 36,
-      reheat: [
-        [0, 0],
-        [1.2, 1],
-      ],
-    },
-    camera: { type: 'chase', offset: [-4, 4, 28], look: [0, 2, -40], fov: 58, lag: 0.2, bankFollow: 0.4, shake: 0.12 },
-  }),
-  shot(10, 2, {
-    name: 'a6-bossons-orbit',
-    origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: { path: CROSS, ...CROSS_OPTIONS, t0: 42, reheat: 1 },
-    camera: {
-      type: 'orbit',
-      radius: 28,
-      azimuth: [
-        [0, 100],
-        [4.3, 40],
-      ],
-      elevation: [
-        [0, -6],
-        [4.3, 2],
-      ],
-      fov: 52,
-    },
-  }),
-  shot(12, 2, {
-    name: 'a7-midi-orbit',
-    origin: CHAMONIX,
-    env: DAY,
-    aircraft: { path: VALLEE_BLANCHE_TURN, speed: 230, t0: 10 },
-    camera: {
-      type: 'orbit',
-      radius: 32,
-      azimuth: [
-        [0, 200],
-        [4.2, 290],
-      ],
-      elevation: [
-        [0, 4],
-        [4.2, 14],
-      ],
-      fov: 48,
-    },
-  }),
-  shot(14, 2, {
-    name: 'a8-mer-de-glace-dive',
-    origin: CHAMONIX,
-    env: DAY,
-    aircraft: { path: MER_DE_GLACE, speed: 250, maxGradient: 0.6, t0: 4 },
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: BERARD, ...BERARD_OPTIONS, t0: 13 },
     camera: {
       type: 'chase',
-      offset: [0, 18, 26],
-      look: [0, -4, -12],
-      fov: 60,
-      lag: 0.25,
-      bankFollow: 0.2,
+      offset: [
+        [0, [55, 10, 25]],
+        [4.3, [45, 8, -5]],
+      ],
+      look: [0, -2, 0],
+      fov: 45,
+      lag: 0.2,
+      bankFollow: 0,
       shake: 0.08,
     },
   }),
+  shot(8, 2, {
+    name: 'a5-berard-dive',
+    origin: CHAMONIX,
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: BERARD, ...BERARD_OPTIONS },
+    camera: {
+      type: 'fixed',
+      at: { pathTime: 20, side: -350, agl: 60 },
+      passAt: 2.7,
+      zoom: 0.25,
+      zoomMin: 6,
+      zoomMax: 55,
+      lag: 0.1,
+      shake: 0.08,
+    },
+  }),
+  shot(10, 2, {
+    name: 'a6-berard-valley',
+    origin: CHAMONIX,
+    env: CHAMONIX_PHOTO,
+    aircraft: {
+      path: BERARD,
+      ...BERARD_OPTIONS,
+      t0: 22.5,
+      reheat: [
+        [0, 0],
+        [0.6, 1],
+      ],
+    },
+    camera: { type: 'chase', offset: [4, 2, 24], look: [0, 0, -40], fov: 58, lag: 0.15, bankFollow: 0.5, shake: 0.12 },
+  }),
+  shot(12, 2, {
+    name: 'a7-berard-vertical',
+    origin: CHAMONIX,
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: BERARD, ...BERARD_OPTIONS, t0: 35, reheat: 1 },
+    camera: { type: 'chase', offset: [-3, -5, 28], look: [0, 3, -40], fov: 62, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
+  }),
+  shot(14, 2, {
+    name: 'f10-heat-haze',
+    origin: CHAMONIX,
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: VALLEY, speed: 230, reheat: 1 },
+    camera: {
+      type: 'fixed',
+      at: { pathTime: 34, side: 18, agl: 2 },
+      passAt: 0.35,
+      zoom: 0.12,
+      zoomMin: 2.5,
+      zoomMax: 70,
+      lag: 0.05,
+    },
+  }),
 
-  // ===== Break A: the stratosphere, the fjord =====
-  shot(16, 4, {
+  // ===== Break A: the stratosphere, then down under the cloud deck and up into it =====
+  shot(16, 3, {
     name: 'b1-stratosphere',
     origin: CHAMONIX,
     env: STRATOSPHERE,
@@ -515,41 +597,9 @@ export default [
       fov: 50,
     },
   }),
-  shot(20, 4, {
-    name: 'b2-tunnel-view',
-    origin: YOSEMITE,
-    env: VALLEY_LIGHT,
-    aircraft: { path: YOSEMITE_RUN, ...YOSEMITE_OPTIONS, speed: 190, core: 0.85 },
-    camera: {
-      type: 'chase',
-      offset: [
-        [0, [4, 9, 46]],
-        [8, [-6, 12, 52]],
-      ],
-      look: [0, -3, -150],
-      fov: 55,
-      lag: 0.4,
-      bankFollow: 0.2,
-    },
-  }),
 
-  // ===== Drop B: through the clouds to the fjords and the canyons =====
-  shot(24, 2, {
-    name: 'c1-cloud-punch',
-    origin: CHAMONIX,
-    env: CLOUD_DECK,
-    aircraft: { path: CLOUD_PUNCH, speed: 250, reheat: 1, maxGradient: 1.2, smoothing: 150, t0: 4.5 },
-    camera: {
-      type: 'chase',
-      offset: [-2, -3, 26],
-      look: [0, 4, -60],
-      fov: 60,
-      lag: 0.15,
-      bankFollow: 0.3,
-      shake: 0.15,
-    },
-  }),
-  shot(26, 2, {
+  // ===== Drop B: out of the clouds, Yosemite, the Grand Canyon =====
+  shot(28, 2, {
     name: 'c2-clouds-into-sun',
     origin: CHAMONIX,
     env: CLOUDS_LOW_SUN,
@@ -557,7 +607,7 @@ export default [
     camera: { type: 'chase', offset: [3, 1, 22], look: [0, 1, -60], fov: 55, lag: 0.15, shake: 0.1 },
   }),
   // A slight pull-up, the roll (360° in 2.8 s), then the wings overshoot level and settle
-  shot(28, 3, {
+  shot(30, 3, {
     name: 'c3-aileron-roll',
     origin: CHAMONIX,
     env: CLOUDS_LOW_SUN,
@@ -581,24 +631,10 @@ export default [
     },
     camera: { type: 'chase', offset: [-10, 4, 16], look: [0, 0, -4], fov: 42, lag: 0.1, bankFollow: 0, shake: 0.1 },
   }),
-  shot(30, 2, {
-    name: 'c4-cloud-dive',
-    origin: CHAMONIX,
-    env: CLOUD_DECK,
-    aircraft: { path: CLOUD_DIVE, speed: 250, maxGradient: 1.2, smoothing: 150, t0: 14 },
-    camera: { type: 'chase', offset: [0, 7, 26], look: [0, -3, -40], fov: 58, lag: 0.2, bankFollow: 0.3, shake: 0.12 },
-  }),
-  shot(32, 2, {
-    name: 'c5-yosemite-chase',
-    origin: YOSEMITE,
-    env: VALLEY_LIGHT,
-    aircraft: { path: YOSEMITE_RUN, ...YOSEMITE_OPTIONS, t0: 9 },
-    camera: { type: 'chase', offset: [5, 2, 24], look: [0, 0, -30], fov: 58, lag: 0.15, shake: 0.12 },
-  }),
-  shot(34, 2, {
+  shot(33, 3, {
     name: 'c6-half-dome',
     origin: YOSEMITE,
-    env: VALLEY_LIGHT,
+    env: YOSEMITE_PHOTO,
     aircraft: {
       path: YOSEMITE_RUN,
       ...YOSEMITE_OPTIONS,
@@ -621,10 +657,10 @@ export default [
       shake: 0.1,
     },
   }),
-  shot(36, 2, {
+  shot(36, 4, {
     name: 'c7-canyon-tracking',
     origin: GRAND_CANYON,
-    env: CANYON_GOLD,
+    env: CANYON_PHOTO,
     aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, t0: 44 },
     camera: {
       type: 'chase',
@@ -639,17 +675,10 @@ export default [
       shake: 0.08,
     },
   }),
-  shot(38, 2, {
-    name: 'c8-canyon-chase',
-    origin: GRAND_CANYON,
-    env: CANYON_GOLD,
-    aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, t0: 10 },
-    camera: { type: 'chase', offset: [6, 3, 28], look: [0, 1, -50], fov: 58, lag: 0.15, shake: 0.1 },
-  }),
   shot(40, 2, {
     name: 'c9-canyon-front',
     origin: GRAND_CANYON,
-    env: CANYON_GOLD,
+    env: CANYON_PHOTO,
     aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, t0: 22, reheat: 1 },
     camera: {
       type: 'chase',
@@ -664,10 +693,10 @@ export default [
       shake: 0.1,
     },
   }),
-  shot(42, 2, {
+  shot(44, 2, {
     name: 'c10-canyon-plunge',
     origin: GRAND_CANYON,
-    env: CANYON_GOLD,
+    env: CANYON_PHOTO,
     aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, t0: 34, reheat: 1 },
     camera: {
       type: 'chase',
@@ -679,34 +708,15 @@ export default [
       shake: 0.08,
     },
   }),
-  shot(44, 2, {
-    name: 'c11-canyon-orbit',
-    origin: GRAND_CANYON,
-    env: CANYON_GOLD,
-    aircraft: { path: CANYON_TURN, speed: 220, t0: 6 },
-    camera: {
-      type: 'orbit',
-      radius: 30,
-      azimuth: [
-        [0, 230],
-        [4.3, 150],
-      ],
-      elevation: [
-        [0, 10],
-        [4.3, 2],
-      ],
-      fov: 50,
-    },
-  }),
   shot(46, 2, {
     name: 'c12-canyon-pull-up',
     origin: GRAND_CANYON,
-    env: CANYON_GOLD,
+    env: CANYON_PHOTO,
     aircraft: { path: CANYON_PULL, speed: 240, maxGradient: 3, smoothing: 120, reheat: 1, t0: 5 },
     camera: { type: 'chase', offset: [-3, -4, 30], look: [0, 3, -40], fov: 62, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
   }),
 
-  // ===== Break B: sunset over the Grand Canyon =====
+  // ===== Break B: sunset over the Grand Canyon, afterglow above the Alps =====
   shot(48, 5, {
     name: 'd1-sunset-crossing',
     origin: GRAND_CANYON,
@@ -737,28 +747,7 @@ export default [
       follow: 0.82,
     },
   }),
-  shot(52, 4, {
-    name: 'd2-canyon-golden',
-    origin: GRAND_CANYON,
-    env: CANYON_GOLDEN,
-    aircraft: { path: CANYON_TURN.map((p) => ({ ...p, msl: 2700 })), speed: 200, core: 0.8, t0: 10 },
-    camera: {
-      type: 'orbit',
-      radius: 30,
-      azimuth: [
-        [0, 140],
-        [8, 205],
-      ],
-      elevation: [
-        [0, 3],
-        [8, 9],
-      ],
-      fov: 42,
-    },
-  }),
-
-  // ===== Build: afterglow and blue hour above the clouds =====
-  shot(56, 2, {
+  shot(53, 3, {
     name: 'e1-afterglow-orbit',
     origin: CHAMONIX,
     env: AFTERGLOW,
@@ -777,24 +766,19 @@ export default [
       fov: 45,
     },
   }),
-  shot(58, 2, {
-    name: 'e2-lights-afar',
-    origin: CHAMONIX,
-    env: BLUE_HOUR,
-    aircraft: { path: TOWARD_GENEVA, speed: 230, reheat: 1, t0: 10 },
-    camera: { type: 'chase', offset: [4, 4, 28], look: [0, -4, -90], fov: 55, lag: 0.15, shake: 0.08 },
-  }),
-  shot(60, 2, {
+
+  // ===== Build: blue hour, moonrise, the full moon =====
+  shot(56, 2, {
     name: 'e3-afterburner',
     origin: CHAMONIX,
     env: BLUE_HOUR,
     aircraft: { path: CLOUDS_WEST, speed: 230, reheat: 1, t0: 8 },
     camera: { type: 'chase', offset: [1.5, -2.2, 15], look: [0, 0.5, -30], fov: 52, lag: 0.1, shake: 0.12 },
   }),
-  shot(62, 1, {
+  shot(60, 1, {
     name: 'e4-strobe-side',
     origin: CHAMONIX,
-    env: BLUE_HOUR,
+    env: MOONLIGHT,
     aircraft: { path: CLOUDS_WEST, speed: 230, reheat: 1, t0: 16 },
     camera: {
       type: 'chase',
@@ -809,10 +793,10 @@ export default [
       shake: 0.12,
     },
   }),
-  shot(63, 1, {
+  shot(61, 1, {
     name: 'e5-strobe-front',
     origin: CHAMONIX,
-    env: BLUE_HOUR,
+    env: MOONLIGHT,
     aircraft: { path: CLOUDS_WEST, speed: 230, reheat: 1, t0: 22 },
     camera: {
       type: 'chase',
@@ -827,15 +811,15 @@ export default [
     },
   }),
 
-  // ===== Drop C: sunrise, the Himalaya, back to the summit of Mont Blanc =====
-  shot(64, 2, {
+  // ===== Drop C: sunrise, the Himalaya, the Alps, the summit of Mont Blanc =====
+  shot(64, 4, {
     name: 'f1-sunrise-climb',
     origin: CHAMONIX,
     env: SUNRISE,
     aircraft: { path: SUNRISE_CLIMB, speed: 250, maxGradient: 1.2, smoothing: 150, reheat: 1, t0: 4.2 },
     camera: { type: 'chase', offset: [-3, 3, 26], look: [0, 3, -60], fov: 58, lag: 0.25, bankFollow: 0.3, shake: 0.12 },
   }),
-  shot(66, 2, {
+  shot(72, 2, {
     name: 'f2-everest-pass',
     origin: EVEREST,
     env: HIMALAYA,
@@ -854,120 +838,14 @@ export default [
       fov: 50,
     },
   }),
-  shot(68, 2, {
+  shot(74, 2, {
     name: 'f3-everest-summit',
     origin: EVEREST,
     env: HIMALAYA,
     aircraft: { path: EVEREST_PASS.map((p) => ({ ...p, msl: 9050 })), speed: 240, reheat: 1, t0: 4 },
     camera: { type: 'chase', offset: [6, 3, 30], look: [0, -12, -220], fov: 58, lag: 0.2, bankFollow: 0.3, shake: 0.1 },
   }),
-  shot(70, 2, {
-    name: 'f4-khumbu-chase',
-    origin: EVEREST,
-    env: HIMALAYA,
-    aircraft: {
-      path: KHUMBU,
-      speed: 230,
-      maxGradient: 0.6,
-      t0: 18,
-      reheat: [
-        [0, 0],
-        [2, 1],
-      ],
-    },
-    camera: { type: 'chase', offset: [5, 3, 26], look: [0, 2, -50], fov: 58, lag: 0.2, bankFollow: 0.4, shake: 0.12 },
-  }),
-  shot(72, 2, {
-    name: 'f5-bossons-descent',
-    origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: { path: DESCENT, speed: 250, maxGradient: 0.8, t0: 10 },
-    camera: { type: 'chase', offset: [4, 4, 28], look: [0, -8, -80], fov: 58, lag: 0.2, bankFollow: 0.4, shake: 0.12 },
-  }),
-  shot(74, 2, {
-    name: 'f6-valley-tracking',
-    origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: { path: VALLEY, speed: 250, smoothing: 350, t0: 22 },
-    camera: {
-      type: 'chase',
-      offset: [
-        [0, [-90, 4, 45]],
-        [4.3, [-90, 4, -45]],
-      ],
-      look: [0, 0, 0],
-      fov: 28,
-      lag: 0,
-      bankFollow: 0,
-      shake: 0.08,
-    },
-  }),
-  shot(76, 2, {
-    name: 'f7-geant-knife-edge',
-    origin: CHAMONIX,
-    env: DAY,
-    aircraft: { path: GEANT_TURN, speed: 230, t0: 6 },
-    camera: {
-      type: 'orbit',
-      radius: 26,
-      azimuth: [
-        [0, 300],
-        [4.3, 420],
-      ],
-      elevation: [
-        [0, -4],
-        [4.3, 8],
-      ],
-      fov: 52,
-    },
-  }),
-  shot(78, 2, {
-    name: 'f8-mer-de-glace-low',
-    origin: CHAMONIX,
-    env: DAY,
-    aircraft: { path: MER_DE_GLACE, speed: 250, maxGradient: 0.6, t0: 14, reheat: 1 },
-    camera: {
-      type: 'chase',
-      offset: [-9, -1, 18],
-      look: [0, 0, -30],
-      fov: 56,
-      lag: 0.12,
-      bankFollow: 0.5,
-      shake: 0.12,
-    },
-  }),
-  shot(80, 2, {
-    name: 'f9-roll-front',
-    origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: {
-      path: VALLEY_SW,
-      speed: 240,
-      smoothing: 350,
-      t0: 8,
-      roll: [
-        [0.6, 0],
-        [2.0, -360],
-      ],
-    },
-    camera: { type: 'chase', offset: [-4, 2, -38], look: [0, 0, 0], fov: 50, lag: 0.05, bankFollow: 0, shake: 0.1 },
-  }),
   shot(82, 2, {
-    name: 'f10-heat-haze',
-    origin: CHAMONIX,
-    env: DAY_LOW,
-    aircraft: { path: VALLEY, speed: 230, reheat: 1 },
-    camera: {
-      type: 'fixed',
-      at: { pathTime: 34, side: 18, agl: 2 },
-      passAt: 0.35,
-      zoom: 0.12,
-      zoomMin: 2.5,
-      zoomMax: 70,
-      lag: 0.05,
-    },
-  }),
-  shot(84, 2, {
     name: 'f11-summit-approach',
     origin: CHAMONIX,
     env: DAY,
@@ -983,7 +861,7 @@ export default [
     },
     camera: { type: 'chase', offset: [5, 3, 28], look: [0, -2, -90], fov: 58, lag: 0.2, bankFollow: 0.4, shake: 0.1 },
   }),
-  shot(86, 2, {
+  shot(84, 4, {
     name: 'f12-summit-vertical',
     origin: CHAMONIX,
     env: DAY,
@@ -996,7 +874,20 @@ export default [
     name: 'g1-departure',
     origin: CHAMONIX,
     env: MORNING_CLOUDS,
-    aircraft: { path: DEPARTURE, speed: 230, core: 0.9, t0: 6 },
+    aircraft: {
+      path: DEPARTURE,
+      speed: 230,
+      t0: 6,
+      // The afterburner lights while the camera is still close behind
+      core: [
+        [1.2, 0.9],
+        [1.6, 1],
+      ],
+      reheat: [
+        [1.2, 0],
+        [1.6, 1],
+      ],
+    },
     camera: {
       type: 'chase',
       offset: [
