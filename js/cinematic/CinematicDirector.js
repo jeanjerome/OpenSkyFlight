@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import FlightPath from './FlightPath.js';
+import BankProfile from './BankProfile.js';
 import { sample, shake } from './keyframes.js';
 import GearSequence from '../flight/GearSequence.js';
 
@@ -11,7 +12,10 @@ import GearSequence from '../flight/GearSequence.js';
  *
  * A shot is plain data:
  * - aircraft: { path: [{lat, lon, agl|msl}], speed, maxGradient, smoothing,
- *   minClearance, t0, core, reheat, gear, roll, alpha } or null (no aircraft).
+ *   minClearance, turnLimit, minLoad, maxLoad, maxBank, rollRate, invert, t0,
+ *   core, reheat, gear, roll, alpha } or null (no aircraft). The path's
+ *   options and its load limits are FlightPath's; maxBank, rollRate and
+ *   invert shape the bank (see BankProfile).
  *   t0 is the time along the path at the start of the shot; core, reheat and
  *   gear (0 up, 1 down) and roll (an extra roll about the flight path, °) are
  *   keyed values (see keyframes.js) over the shot's time.
@@ -81,6 +85,7 @@ export default class CinematicDirector {
     if (shot.aircraft) {
       const points = shot.aircraft.path.map((p) => this._toWorld(p));
       this.path = new FlightPath(points, ground, shot.aircraft);
+      this._bank = new BankProfile(this.path, shot.aircraft);
     }
     if (shot.camera.type === 'path') {
       this.cameraPath = new FlightPath(
@@ -115,6 +120,7 @@ export default class CinematicDirector {
       t0: this._t0,
       pathLength: this.path?.length ?? null,
       clearance: this.path ? this._clearance() : null,
+      loads: this.path ? { turn: round2(this.path.loads.turn), vertical: this.path.loads.vertical.map(round2) } : null,
     };
   }
 
@@ -216,8 +222,8 @@ export default class CinematicDirector {
 
   /**
    * Aircraft frame at a time along its path: flight direction, lift
-   * direction (banked into the turn so that lift and gravity give the path's
-   * acceleration) and the level frame of its heading
+   * direction (banked as BankProfile works out from the path) and the level
+   * frame of its heading
    */
   _aircraftFrame(time, out = this._frame) {
     const path = this.path;
@@ -229,7 +235,7 @@ export default class CinematicDirector {
     path.positionAt(time - h, b);
     out.forward.subVectors(a, b).normalize();
     out.speed = a.distanceTo(b) / (2 * h);
-    // Acceleration over a longer span, smoother; lift balances it with gravity
+    // Acceleration over a longer span, smoother, with gravity, across the flight path
     path.positionAt(time + H, a);
     path.positionAt(time - H, b);
     c.copy(a)
@@ -237,19 +243,18 @@ export default class CinematicDirector {
       .addScaledVector(out.position, -2)
       .divideScalar(H * H);
     c.y += 9.81;
-    // Pushing over keeps some positive load: the airframe stays upright instead of rolling over
-    c.y = Math.max(c.y, 3);
     c.addScaledVector(out.forward, -c.dot(out.forward));
-    out.load = c.length() / 9.81;
-    if (c.lengthSq() < 1e-6) c.set(0, 1, 0);
-    out.up.copy(c).normalize();
     const level = out.level;
     level.forward.copy(out.forward);
     level.right.crossVectors(out.forward, THREE.Object3D.DEFAULT_UP).normalize();
     level.up.crossVectors(level.right, out.forward).normalize();
+    const bank = this._bank.at(time);
+    out.up.copy(level.up).multiplyScalar(Math.cos(bank)).addScaledVector(level.right, Math.sin(bank));
     // Extra roll about the flight path (aileron rolls)
     const roll = sample(this.shot.aircraft.roll ?? 0, time - this._t0) * (Math.PI / 180);
     if (roll) out.up.applyAxisAngle(out.forward, -roll);
+    // Load along the lift: negative while pushing over upright, positive when pulling inverted
+    out.load = c.dot(out.up) / 9.81;
     out.right.crossVectors(out.forward, out.up).normalize();
     out.bank = Math.atan2(out.up.dot(level.right), out.up.dot(level.up));
     return out;
@@ -471,6 +476,10 @@ export async function elevationSampler(provider, places) {
     const h = (i, j) => map[(iy + j) * 256 + ix + i];
     return h(0, 0) * (1 - ax) * (1 - ay) + h(1, 0) * ax * (1 - ay) + h(0, 1) * (1 - ax) * ay + h(1, 1) * ax * ay;
   };
+}
+
+function round2(value) {
+  return Math.round(value * 100) / 100;
 }
 
 function wrap(angle) {
