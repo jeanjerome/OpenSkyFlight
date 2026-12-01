@@ -115,8 +115,10 @@ const CHAMONIX = [45.92, 6.87];
 const YOSEMITE = [37.73, -119.62];
 const GRAND_CANYON = [36.09, -112.1];
 const EVEREST = [27.98, 86.87];
+const ZERMATT = [45.99, 7.7];
 
 const MONT_BLANC = at(45.8326, 6.8652);
+const MATTERHORN = at(45.9763, 7.6586);
 const AIGUILLE_DU_MIDI = at(45.8786, 6.8872);
 const KALA_PATTHAR = at(27.9957, 86.8285);
 const HOPI_POINT = at(36.0757, -112.1545);
@@ -153,6 +155,8 @@ const CLOUDS_LOW_SUN = {
  */
 /** Chamonix valley: azimuth 155°, elevation 44° */
 const CHAMONIX_PHOTO = { dayOfYear: 260, timeOfDay: 10.8 };
+/** Matterhorn: azimuth 165°, elevation 40° (CHAMONIX_PHOTO an hour later) */
+const MATTERHORN_PHOTO = { dayOfYear: 260, timeOfDay: 11.2 };
 /** Yosemite Valley: azimuth 158°, elevation 37° */
 const YOSEMITE_PHOTO = { dayOfYear: 300, timeOfDay: 10.8 };
 /** Grand Canyon: azimuth 170°, elevation 35° */
@@ -303,14 +307,53 @@ const MER_DE_GLACE = [
 const VALLEE_BLANCHE_TURN = circle(at(45.868, 6.915), 2600, 250, 300, 10, { msl: 4500 });
 const GEANT_TURN = circle(at(45.872, 6.955), 1300, 0, -330, 11, { msl: 4050 });
 
-/** Climbing past the summit into the sky */
+/**
+ * North-north-east past the summit, 600 m east of it and 140 m above it,
+ * then, on the same heading, a pull-up on a 1,250 m radius (about 5.7 g at
+ * 240 m/s) to a 60° climb, which keeps the Alps' horizon in the view of a
+ * camera below the aircraft. Sampled every 5° along the arc
+ * and every 50 m of map along the climb: the altitude eases between points,
+ * so that sparse points would climb in steps.
+ */
+const SUMMIT_HEADING = 20;
+const SUMMIT_ABEAM = offset(MONT_BLANC, SUMMIT_HEADING + 90, 600, { msl: 4950 });
+const SUMMIT_PULL = 650;
+const SUMMIT_RADIUS = 1250;
+const SUMMIT_CLIMB_ANGLE = 60;
+const summitPoint = (d, msl) => offset(SUMMIT_ABEAM, SUMMIT_HEADING, d, { msl });
 const SUMMIT_CLIMB = [
-  at(45.79, 6.835, { msl: 4900 }),
-  at(45.815, 6.858, { msl: 5050 }),
-  at(45.833, 6.866, { msl: 5250 }),
-  at(45.845, 6.872, { msl: 6200 }),
-  at(45.855, 6.876, { msl: 7400 }),
+  ...[-8000, -4000, -1000, 0, SUMMIT_PULL].map((d) => summitPoint(d, SUMMIT_ABEAM.msl)),
+  ...Array.from({ length: SUMMIT_CLIMB_ANGLE / 5 }, (_, i) => {
+    const a = (i + 1) * 5 * RAD;
+    return summitPoint(SUMMIT_PULL + SUMMIT_RADIUS * Math.sin(a), SUMMIT_ABEAM.msl + SUMMIT_RADIUS * (1 - Math.cos(a)));
+  }),
+  ...Array.from({ length: 20 }, (_, i) => {
+    const a = SUMMIT_CLIMB_ANGLE * RAD;
+    const d = (i + 1) * 50;
+    return summitPoint(
+      SUMMIT_PULL + SUMMIT_RADIUS * Math.sin(a) + d,
+      SUMMIT_ABEAM.msl + SUMMIT_RADIUS * (1 - Math.cos(a)) + d * Math.tan(a),
+    );
+  }),
 ];
+/**
+ * The arc already holds the load: the profile's smoothing would start the
+ * pull-up early and flatten it, and its load bound, which reads the curvature
+ * of the altitude against the distance on the map, takes the steep end of the
+ * arc for an overload (that curvature grows as 1/cos³ of the climb angle)
+ */
+const SUMMIT_OPTIONS = { speed: 240, maxGradient: 4, smoothing: 40, maxLoad: 100 };
+/** Path time abeam of the summit (s) */
+const SUMMIT_TIME = 8000 / 240;
+/**
+ * 450 m to the right of SUMMIT_CLIMB's level leg and 145 m above it: abeam,
+ * the line of sight through the aircraft meets the summit dome 50 m below
+ * the top, the aircraft seen against the snow of its south-east faces, which
+ * the sun of the imagery lights (its north-west faces are in the photos' shadow)
+ */
+const SUMMIT_ESCORT = [-8000, 4000].map((d) =>
+  offset(offset(SUMMIT_ABEAM, SUMMIT_HEADING + 90, 450), SUMMIT_HEADING, d, { msl: SUMMIT_ABEAM.msl + 145 }),
+);
 
 /** Toward the sunrise, above the clouds, to the camera */
 const SUNRISE_RUN = [
@@ -474,6 +517,37 @@ const CANYON_SUN_CAMERA = { ...HOPI_POINT, msl: 2250 };
  * EVEREST_SUNRISE (azimuth 113.5°): the summit stands 3.8° high
  */
 const EVEREST_SUN_CAMERA = at(28.0778, 86.6915, { msl: 7000 });
+
+const AMA_DABLAM = at(27.8617, 86.8614);
+/**
+ * North past the west-north-west side of Ama Dablam, 4.5 km out at 5,300 m:
+ * seen from the aircraft's left, its shaded pyramid stands behind the jet
+ */
+const AMA_DABLAM_PASS_POINT = offset(AMA_DABLAM, 300, 4500, { msl: 5300 });
+const AMA_DABLAM_RUN = [-4000, -2000, 0, 2000, 4000].map((d) =>
+  offset(AMA_DABLAM_PASS_POINT, 0, d, { msl: AMA_DABLAM_PASS_POINT.msl }),
+);
+/**
+ * Toward the Matterhorn from the north-east, above Zermatt: the camera at
+ * 150 m/s, level, the aircraft at 240 m/s on a line 25 m to its right and
+ * 8 m below at the start of the shot (30 m behind it), climbing so that,
+ * seen from the camera, it pulls away toward the summit: it shrinks toward
+ * the pyramid and stands out against its shaded east face instead of
+ * the snowfields below the horizon
+ */
+const MATTERHORN_HEADING = 225;
+const MATTERHORN_CAMERA_START = offset(MATTERHORN, MATTERHORN_HEADING + 180, 8000, { msl: 3800 });
+const MATTERHORN_CAMERA_RUN = [0, 3000].map((d) =>
+  offset(MATTERHORN_CAMERA_START, MATTERHORN_HEADING, d, { msl: MATTERHORN_CAMERA_START.msl }),
+);
+/** 5.5 m/s of climb against 90 m/s of overtaking: the aircraft heads 3.5° above the camera's level, just under the summit */
+const MATTERHORN_GRADIENT = 0.023;
+const MATTERHORN_RUN = Array.from({ length: 17 }, (_, i) => {
+  const d = -4000 + i * 500;
+  return offset(offset(MATTERHORN_CAMERA_START, MATTERHORN_HEADING + 90, 25), MATTERHORN_HEADING, d, {
+    msl: MATTERHORN_CAMERA_START.msl - 8 + (d + 30) * MATTERHORN_GRADIENT,
+  });
+});
 /**
  * 18 km north-west of Mont Blanc, above the cloud deck (its tops reach 4,050 m):
  * the moon of MOONRISE rises just left of the summit, which stands 1.2° high
@@ -1064,18 +1138,57 @@ export default [
     aircraft: { path: EVEREST_PASS.map((p) => ({ ...p, msl: 9050 })), speed: 240, reheat: 1, t0: 4 },
     camera: { type: 'chase', offset: [6, 3, 30], look: [0, -12, -220], fov: 58, lag: 0.2, bankFollow: 0.3, shake: 0.1 },
   }),
-  shot(82, 2, {
-    name: 'f11-summit-approach',
+  shot(76, 2, {
+    name: 'f14-ama-dablam-orbit',
+    origin: EVEREST,
+    env: HIMALAYA,
+    // Abeam of Ama Dablam 1.8 s in
+    aircraft: { path: AMA_DABLAM_RUN, speed: 240, reheat: 1, t0: 4000 / 240 - 1.8 },
+    // From the front-left to the left side, the pyramid sliding behind the jet
+    // (f2 swings round the right, the other way)
+    camera: {
+      type: 'orbit',
+      radius: 40,
+      azimuth: [
+        [0, -140],
+        [4.3, -100],
+      ],
+      elevation: [
+        [0, -4],
+        [4.3, -8],
+      ],
+      look: [0, 4, 0],
+      fov: 42,
+    },
+  }),
+  shot(78, 2, {
+    name: 'f15-matterhorn-overtake',
+    origin: ZERMATT,
+    env: MATTERHORN_PHOTO,
+    aircraft: { path: MATTERHORN_RUN, speed: 240, reheat: 1, t0: (4000 - 30) / 240 },
+    // Flying toward the summit, overtaken by the aircraft, which heads on for it
+    camera: { type: 'path', points: MATTERHORN_CAMERA_RUN, speed: 150, look: { ...MATTERHORN, msl: 4250 }, fov: 40, shake: 0.1 },
+  }),
+  // f16, f11, f12: one flight past the summit of Mont Blanc and up to the vertical
+  shot(80, 2, {
+    name: 'f16-mont-blanc-escort',
     origin: CHAMONIX,
-    env: DAY,
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: SUMMIT_CLIMB, ...SUMMIT_OPTIONS, t0: SUMMIT_TIME - BAR },
+    // Long lens, alongside at the same speed: the summit dome sweeps behind the aircraft
+    camera: { type: 'path', points: SUMMIT_ESCORT, speed: 240, t0: SUMMIT_TIME - BAR, look: 'aircraft', fov: 14, shake: 0.08 },
+  }),
+  shot(82, 2, {
+    name: 'f11-summit-pull-up',
+    origin: CHAMONIX,
+    env: CHAMONIX_PHOTO,
     aircraft: {
       path: SUMMIT_CLIMB,
-      speed: 240,
-      maxGradient: 1.5,
-      t0: 9,
+      ...SUMMIT_OPTIONS,
+      t0: SUMMIT_TIME + BAR,
       reheat: [
         [0, 0],
-        [2.5, 1],
+        [0.6, 1],
       ],
     },
     camera: { type: 'chase', offset: [5, 3, 28], look: [0, -2, -90], fov: 58, lag: 0.2, bankFollow: 0.4, shake: 0.1 },
@@ -1083,9 +1196,24 @@ export default [
   shot(84, 4, {
     name: 'f12-summit-vertical',
     origin: CHAMONIX,
-    env: DAY,
-    aircraft: { path: SUMMIT_CLIMB, speed: 240, maxGradient: 1.5, reheat: 1, t0: 17 },
-    camera: { type: 'chase', offset: [-3, -4, 30], look: [0, 3, -40], fov: 62, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
+    env: CHAMONIX_PHOTO,
+    aircraft: { path: SUMMIT_CLIMB, ...SUMMIT_OPTIONS, reheat: 1, t0: SUMMIT_TIME + 3 * BAR },
+    // Behind and below the aircraft, aimed 12° up between it and the horizon
+    // (the orbit's frame pitches with the climb: from 35 to 60° of climb, 25°
+    // above its axis is 10 to 35° below the aircraft): the climbing aircraft
+    // high in the frame, the horizon of the Alps low
+    camera: {
+      type: 'orbit',
+      radius: 40,
+      azimuth: [
+        [0, -12],
+        [8.9, 14],
+      ],
+      elevation: 25,
+      look: [0, -8, 14],
+      fov: 62,
+      shake: 0.1,
+    },
   }),
 
   // ===== Outro: departure, back to orbit =====
