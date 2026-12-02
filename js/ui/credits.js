@@ -50,11 +50,6 @@ export const CREDITS = [
         url: 'https://www.cgtrader.com/free-3d-models/aircraft/military-aircraft/dassault-rafale-b-bdc1590e-5936-4912-ba44-79f5c2e09f07',
         credit: '3D model by pjedvaj, CGTrader (royalty free)',
       },
-      {
-        name: "Armée de l'Air skins",
-        url: 'https://files.digitalcombatsimulator.com/fr/files/3308088/',
-        credit: 'Paint scheme by Aerojust for the Rafale mod of DCS World by Patrick56 (freeware)',
-      },
     ],
   },
   {
@@ -71,6 +66,11 @@ export const CREDITS = [
         name: 'Rajdhani',
         url: 'https://fonts.google.com/specimen/Rajdhani',
         credit: 'Typeface by the Indian Type Foundry (SIL Open Font License 1.1)',
+      },
+      {
+        name: 'Barlow',
+        url: 'https://github.com/jpt/barlow',
+        credit: "Typeface of the aircraft's markings, by Jeremy Tribby (SIL Open Font License 1.1)",
       },
     ],
   },

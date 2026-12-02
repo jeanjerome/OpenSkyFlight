@@ -21,7 +21,7 @@ A browser-based 3D flight simulator over real-world terrain. Fly anywhere on Ear
 - **4 texture modes** — Satellite imagery, Road map, SAR radar, and Elevation contour lines — cycle with `T` or pick from the settings menu
 - **Hi-Res mode (zoom 18)** — press `R` to toggle upsampled elevation with zoom-18 satellite textures for sharper close-up detail. Hi-res tiles are concentrated at the view centre and fade concentrically toward the periphery. Best suited for static or slow-moving views; fast flight may cause temporary pixelation while high-zoom tiles load
 - **Adaptive LOD** — quadtree subdivision based on camera distance, with concentric view-centre weighting for hi-res zoom levels; tiles join seamlessly and morph between levels of detail, relief and imagery, instead of popping
-- **Rafale aircraft** — 3D GLTF model in the Armée de l'Air livery (panel lines, rivets and markings taken from DCS livery sheets and projected onto the model over a plain paint, with a relief map drawn from the lines); canards, elevons, rudder and slats moved by the flight control system, exhaust nozzles that open with the afterburner, and a landing gear that extends and retracts in sequence (doors, legs, braces) with wheels that compress, roll and steer on the ground
+- **Rafale aircraft** — 3D GLTF model in the Armée de l'Air livery (plain grey paint with the joints and rivets of a panel map traced off drawings, the markings of Rafale B no. 361, code 30-SJ, panel tones and weathering, baked into colour, roughness and relief maps); canards, elevons, rudder and slats moved by the flight control system, exhaust nozzles that open with the afterburner, and a landing gear that extends and retracts in sequence (doors, legs, braces) with wheels that compress, roll and steer on the ground
 - **Flight model** — the Rafale flies by its weight, wings and engines: six degrees of freedom, lift and drag with angle of attack and Mach, two M88-2 engines (2 × 50 kN dry, 2 × 75 kN with afterburner) whose thrust follows altitude and speed, fuel burn, standard atmosphere; a fly-by-wire control system holds the flight path at neutral stick and limits the aircraft to +9 / −3.2 g and 29° of angle of attack, rolling at up to 270°/s. Its performance is checked against the published figures by `npm run flight:bench` (turn rates, top speed at sea level and at 11 000 m, ceiling, approach speed). The previous free flight remains as the Exploration mode (`F`)
 - **Camera views** — press `V` to cycle the chase view (30 m behind), a free orbit view around the aircraft (turned with the mouse or the right stick, distance set with the wheel) and the first-person cockpit view
 - **Flight controls** — mouse aim (the mouse moves an aim circle and an instructor flies the nose to it within the aircraft's limits), keyboard stick and rudder, throttle with a detent before the afterburner, airbrake, landing gear, gamepad (standard layout); simulated at a fixed 240 Hz step whatever the frame rate
@@ -308,10 +308,10 @@ The aircraft model was created by [pjedvaj](https://www.cgtrader.com/designers/p
 
 ### Livery — Armée de l'Air
 
-The livery comes from the "Armee de l'Air skins for DCS MOD RAFALES 2.5.5 BETA" made by Aerojust for the Rafale M mod of DCS World by Patrick56 (AdA livery, variant without tail number nor side code), projected onto the model by `npm run livery:build`.
+The livery is built by `npm run livery:build` (`scripts/rafale-livery.js`): a plain grey paint, joints and rivets drawn from a panel map, the markings of Rafale B no. 361 (code 30-SJ) of the Armée de l'Air et de l'Espace, panel tones and weathering, baked on texture coordinates unwrapped by [xatlas](https://github.com/jpcy/xatlas) into colour, roughness and normal maps.
 
-- **License:** freeware, unlimited distribution
-- **Source sheets:** `assets/models/rafale/ada/source` (DXT1 DDS, see its README)
+- **Panel map:** `assets/models/rafale/ada/source/panels.json`, traced by `scripts/livery/trace-panels.js` off a top view of the Rafale's joints and the Dassault Rafale C three-view by Dr Dan Saranga (the-blueprints.com); the drawings are references and are not distributed
+- **Markings:** placed from photographs of Rafale B aircraft, lettered in [Barlow](https://github.com/jpt/barlow) (SIL Open Font License 1.1, `assets/models/rafale/ada/source/fonts`)
 
 ### Geocoding — Nominatim
 
