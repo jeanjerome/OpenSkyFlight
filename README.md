@@ -4,9 +4,9 @@ A browser-based 3D flight simulator over real-world terrain. Fly anywhere on Ear
 
 ![Version](https://img.shields.io/badge/version-2.1.0-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Open Source](https://img.shields.io/badge/open%20source-%E2%9D%A4-brightgreen) ![WebGPU](https://img.shields.io/badge/WebGPU-Three.js-green)
 
-[![OpenSkyFlight 2.0 — watch the 4K demo on YouTube](docs/screenshots/video-thumbnail.jpg)](https://youtu.be/VKYvO-whgE0)
+[![OpenSkyFlight 2.1 — watch the 4K demo on YouTube](docs/screenshots/video-thumbnail.jpg)](https://youtu.be/lsywzaWsfzs)
 
-[![YouTube](https://img.shields.io/badge/▶_Watch_the_4K_demo-YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/VKYvO-whgE0)
+[![YouTube](https://img.shields.io/badge/▶_Watch_the_4K_demo-YouTube-red?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/lsywzaWsfzs)
 
 *Every frame of the demo comes from the simulator itself — Chamonix valley, through the clouds, Yosemite, the Grand Canyon, Mount Everest and the stratosphere. It is made from the sources of this repository, see [scripts/demo](scripts/demo/README.md).*
 
