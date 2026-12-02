@@ -660,7 +660,7 @@ async function initApp() {
     cinematic.request = null;
     capturing = true;
     applyDisplay();
-    const first = shot.aircraft?.path[0] ?? shot.camera.points?.[0] ?? shot.camera.at;
+    const first = shot.aircraft?.figure?.start ?? shot.aircraft?.path[0] ?? shot.camera.points?.[0] ?? shot.camera.at;
     const [lat, lon] = shot.origin ?? [first.lat, first.lon];
     if (Math.abs(lat - CONFIG.lat) > 1e-6 || Math.abs(lon - CONFIG.lon) > 1e-6 || !geoTerrainManager.tileMap) {
       await loadRunways(lat, lon);

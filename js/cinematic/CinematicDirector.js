@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import FlightPath from './FlightPath.js';
+import FigurePath from './FigurePath.js';
 import BankProfile from './BankProfile.js';
 import { isKeyed, sample, shake } from './keyframes.js';
 import GearSequence from '../flight/GearSequence.js';
@@ -54,6 +55,11 @@ const CANARD_PITCH = 0.8;
  *   core, reheat, gear, roll, pitch, surfaces, alpha } or null (no aircraft).
  *   The path's options and its load limits are FlightPath's; maxBank,
  *   rollRate and invert shape the bank (see BankProfile).
+ *   Instead of `path`, `figure` ({start: {lat, lon, msl}, heading, moves})
+ *   strings aerobatic figures together from a start (see FigurePath), flown
+ *   at `speed` or trading height for speed (`energy`, `minSpeed`): loops,
+ *   half loops and rolls pass the vertical, which a path cannot. The chase
+ *   and orbit cameras then ride the aircraft's own frame, rolls included.
  *   t0 is the time along the path at the start of the shot; core, reheat and
  *   gear (0 up, 1 down), roll (an extra roll about the flight path, °) and
  *   pitch (an extra climb angle of the flight path, °: the aircraft rises by
@@ -75,6 +81,8 @@ const CANARD_PITCH = 0.8;
  *     aircraft slips out of frame and does not come back;
  *   - 'orbit': at `radius` (m) around the aircraft, `azimuth` (° from behind,
  *     clockwise seen from above) and `elevation` (°) in its heading frame;
+ *     with `world`, in the level frame of its flight direction even when it
+ *     flies figures, away from the vertical (it does not roll with the aircraft);
  *   - 'path': flying its own path (`points`, `speed`) looking at the aircraft
  *     (`look: 'aircraft'`), along its way (`look: 'forward'`, `pitch` and
  *     `yaw` offsets in °) or at a place ({lat, lon, msl});
@@ -117,6 +125,7 @@ export default class CinematicDirector {
     this._aheadFrame = cloneFrame(this._frame);
     this._behindFrame = cloneFrame(this._frame);
     this._climb = null;
+    this._worldLevel = { forward: new THREE.Vector3(), up: new THREE.Vector3(), right: new THREE.Vector3() };
   }
 
   /**
@@ -128,12 +137,17 @@ export default class CinematicDirector {
     this._fixed = null;
     this.path = null;
     this.cameraPath = null;
+    const figure = shot.aircraft?.figure;
     const ground = (this._ground = await this._groundSampler([
       ...(shot.aircraft?.path ?? []),
+      ...(figure ? this._figurePlaces(shot.aircraft) : []),
       ...(shot.camera.points ?? []),
       shot.camera.at,
     ]));
-    if (shot.aircraft) {
+    if (figure) {
+      this.path = this._figurePath(shot.aircraft, ground);
+      this._bank = null;
+    } else if (shot.aircraft) {
       const points = shot.aircraft.path.map((p) => this._toWorld(p));
       this.path = new FlightPath(points, ground, shot.aircraft);
       this._bank = new BankProfile(this.path, shot.aircraft);
@@ -254,6 +268,24 @@ export default class CinematicDirector {
     if (drawn !== null) {
       f.msl = drawn + (f.agl ?? 2);
     }
+  }
+
+  /** The path of an aircraft flying figures (see FigurePath) */
+  _figurePath(aircraft, ground) {
+    const { start, heading, moves } = aircraft.figure;
+    return new FigurePath(this._toWorld(start), heading, moves, ground, aircraft);
+  }
+
+  /** Places along a path of figures, every 500 m, for the elevation tiles to fetch */
+  _figurePlaces(aircraft) {
+    const path = this._figurePath(aircraft, () => 0);
+    const places = [];
+    const p = new THREE.Vector3();
+    for (let s = 0; s <= path.length; s += 500) {
+      path.positionAtDistance(s, p);
+      places.push(this.terrain.worldToGeo(p.x, p.z));
+    }
+    return places;
   }
 
   _toWorld({ lat, lon, agl, msl }) {
@@ -382,8 +414,17 @@ export default class CinematicDirector {
     level.forward.copy(out.forward);
     level.right.crossVectors(out.forward, THREE.Object3D.DEFAULT_UP).normalize();
     level.up.crossVectors(level.right, out.forward).normalize();
-    const bank = this._bank.at(time);
-    out.up.copy(level.up).multiplyScalar(Math.cos(bank)).addScaledVector(level.right, Math.sin(bank));
+    if (this._bank) {
+      const bank = this._bank.at(time);
+      out.up.copy(level.up).multiplyScalar(Math.cos(bank)).addScaledVector(level.right, Math.sin(bank));
+    } else {
+      // Figures carry their own lift direction, and no level frame holds through the vertical:
+      // the cameras attached to the aircraft ride its own frame
+      this.path.upAt(time, out.up);
+      out.up.addScaledVector(out.forward, -out.up.dot(out.forward)).normalize();
+      level.right.crossVectors(out.forward, out.up).normalize();
+      level.up.copy(out.up);
+    }
     // Extra roll about the flight path (aileron rolls)
     const roll = sample(this.shot.aircraft.roll ?? 0, time - this._t0) * (Math.PI / 180);
     if (roll) out.up.applyAxisAngle(out.forward, -roll);
@@ -560,7 +601,14 @@ export default class CinematicDirector {
         const azimuth = sample(spec.azimuth ?? 0, t) * (Math.PI / 180);
         const elevation = sample(spec.elevation ?? 10, t) * (Math.PI / 180);
         const radius = sample(spec.radius ?? 40, t);
-        const level = frame.level;
+        let level = frame.level;
+        if (spec.world) {
+          // The level frame of the flight direction, whatever the aircraft's own roll
+          level = this._worldLevel;
+          level.forward.copy(frame.forward);
+          level.right.crossVectors(frame.forward, THREE.Object3D.DEFAULT_UP).normalize();
+          level.up.crossVectors(level.right, frame.forward).normalize();
+        }
         a.copy(level.forward).multiplyScalar(-Math.cos(azimuth)).addScaledVector(level.right, Math.sin(azimuth));
         a.multiplyScalar(Math.cos(elevation)).addScaledVector(level.up, Math.sin(elevation));
         cam.position.copy(target).addScaledVector(a, radius);

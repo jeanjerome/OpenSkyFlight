@@ -105,7 +105,7 @@ for (const assignment of values.set) {
  * has loaded several places in a row ends up drawing tiles without their relief
  */
 async function openApp(shot) {
-  const first = shot.aircraft?.path[0] ?? shot.camera.points?.[0] ?? shot.camera.at;
+  const first = shot.aircraft?.figure?.start ?? shot.aircraft?.path[0] ?? shot.camera.points?.[0] ?? shot.camera.at;
   const [lat, lon] = shot.origin ?? [first.lat, first.lon];
   url.searchParams.set('lat', String(lat));
   url.searchParams.set('lon', String(lon));
