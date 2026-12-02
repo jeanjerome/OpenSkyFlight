@@ -2,7 +2,7 @@
 
 A browser-based 3D flight simulator over real-world terrain. Fly anywhere on Earth using elevation data from AWS Terrarium and multiple texture modes (satellite, road map, SAR radar, elevation contours) — all rendered in real time with Three.js WebGPU. No API key, and a single one-time build of the vendored terrain engine.
 
-![Version](https://img.shields.io/badge/version-2.0.0-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Open Source](https://img.shields.io/badge/open%20source-%E2%9D%A4-brightgreen) ![WebGPU](https://img.shields.io/badge/WebGPU-Three.js-green)
+![Version](https://img.shields.io/badge/version-2.1.0-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Open Source](https://img.shields.io/badge/open%20source-%E2%9D%A4-brightgreen) ![WebGPU](https://img.shields.io/badge/WebGPU-Three.js-green)
 
 [![OpenSkyFlight 2.0 — watch the 4K demo on YouTube](docs/screenshots/video-thumbnail.jpg)](https://youtu.be/VKYvO-whgE0)
 
