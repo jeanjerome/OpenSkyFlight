@@ -38,6 +38,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { dressNozzles } from './AircraftMaterials.js';
 import { GLOW_LAYER, HEAT_LAYER } from '../constants/rendering.js';
 import { CONFIG, onChange } from '../utils/config.js';
 import { SCENE_ILLUMINANCE_PER_LUX } from '../atmosphere/AtmosphericSky.js';
@@ -189,9 +190,9 @@ export default class EngineExhaust {
     });
   }
 
-  /** Bare, heat-tinted metal in place of the airframe paint, with flaps that open and close */
+  /** Dark, soot-stained metal in place of the airframe paint, with flaps that open and close */
   _createNozzles() {
-    const material = new MeshStandardNodeMaterial({ color: 0x4a4744, metalness: 0.85, roughness: 0.42 });
+    const material = dressNozzles(new MeshStandardNodeMaterial());
     const exitZ = ENGINE_NOZZLES[0].position[2];
     const [cx, cy] = ENGINE_NOZZLES[0].position;
     const opening = this._opening;

@@ -4,6 +4,7 @@ import Logger from '../utils/Logger.js';
 import { CONFIG } from '../utils/config.js';
 import AircraftLights from './AircraftLights.js';
 import EngineExhaust from './EngineExhaust.js';
+import { dressCanopy } from './AircraftMaterials.js';
 import { exhaustJet } from '../flight/exhaust.js';
 import ControlSurfaces from './ControlSurfaces.js';
 import LandingGear from './LandingGear.js';
@@ -85,6 +86,7 @@ export default class AircraftManager {
       }
     });
 
+    dressCanopy(this.mesh);
     this.lights = new AircraftLights(this.mesh, this.rendering);
     this.exhaust = new EngineExhaust(this.mesh, this.rendering);
     this.surfaces = new ControlSurfaces(this.mesh);
