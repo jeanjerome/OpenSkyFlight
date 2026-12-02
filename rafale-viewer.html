@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rafale viewer</title>
+<!--
+  Studio viewer of the Rafale as the game draws it (model, baked textures,
+  canopy and nozzle materials), to inspect the livery and measure on it.
+
+  Drag to orbit, right-drag to pan, wheel to zoom. Click the aircraft to drop a
+  pin: the panel gives the part and the point in model metres, in the forms the
+  livery build takes (scripts/livery/markings.js). Shift-click drops a second
+  pin and measures between the two.
+
+  URL parameters, for scripted captures (the title becomes "ready" once drawn):
+    view=<name> | dir=x,y,z   where the camera looks from
+    t=x,y,z                   point looked at (m), the model's centre by default
+    d=<factor>                distance, 1 framing the whole aircraft
+    ortho=<half-height m>     orthographic camera
+    up=x,y,z  fov=<degrees>
+    sun=<azimuth>,<elevation> degrees     exp=<exposure>   env=<intensity>
+    gear=<0 up … 1 down>      stores=0     mode=lit|colour|roughness|clay
+    bg=sky|dark|light         ui=0 hides the panel
+-->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #222; font: 13px/1.45 system-ui, sans-serif; color: #e8e8e8; }
+  canvas { display: block; }
+  #panel { position: fixed; top: 10px; left: 10px; width: 250px; padding: 10px 12px; background: rgba(20, 24, 30, 0.86); border-radius: 8px; user-select: none; }
+  #panel h1 { font-size: 13px; margin: 0 0 6px; letter-spacing: 0.04em; text-transform: uppercase; color: #9fb3c8; }
+  #panel h2 { font-size: 11px; margin: 10px 0 4px; text-transform: uppercase; color: #8a97a6; letter-spacing: 0.05em; }
+  #panel label { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  #panel label span { flex: 0 0 76px; }
+  #panel input[type=range] { flex: 1; min-width: 0; }
+  #panel select { flex: 1; }
+  #views button, #actions button { margin: 0 3px 3px 0; padding: 2px 7px; background: #33404f; color: inherit; border: 0; border-radius: 4px; cursor: pointer; font: inherit; }
+  #views button:hover, #actions button:hover { background: #46586c; }
+  #pick { position: fixed; bottom: 10px; left: 10px; min-width: 330px; padding: 8px 12px; background: rgba(20, 24, 30, 0.86); border-radius: 8px; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre; user-select: text; }
+  #pick:empty { display: none; }
+  #hint { position: fixed; bottom: 10px; right: 12px; color: #c9d3de; text-shadow: 0 0 3px #000; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Rafale viewer</h1>
+  <div id="views"></div>
+  <h2>Aircraft</h2>
+  <label><span>Shading</span><select id="mode">
+    <option value="lit">As in the game</option>
+    <option value="colour">Colour map only</option>
+    <option value="roughness">Roughness map</option>
+    <option value="clay">No textures</option>
+  </select></label>
+  <label><input type="checkbox" id="stores" checked> Stores and pylons</label>
+  <label><input type="checkbox" id="canopy" checked> Canopy glass</label>
+  <label><span>Landing gear</span><input type="range" id="gear" min="0" max="1" step="0.01" value="0"></label>
+  <h2>Light</h2>
+  <label><span>Sun azimuth</span><input type="range" id="azimuth" min="-180" max="180" step="1" value="50"></label>
+  <label><span>Sun height</span><input type="range" id="elevation" min="-10" max="90" step="1" value="55"></label>
+  <label><span>Exposure</span><input type="range" id="exp" min="0.2" max="2" step="0.01" value="0.8"></label>
+  <label><span>Ambient</span><input type="range" id="env" min="0" max="1.5" step="0.01" value="0.6"></label>
+  <label><span>Background</span><select id="bg">
+    <option value="sky">Sky</option><option value="dark">Dark</option><option value="light">Light</option>
+  </select></label>
+  <h2>Tools</h2>
+  <div id="actions">
+    <button id="reload" title="Load the model and its textures again, after npm run livery:build">Reload textures</button>
+    <button id="copy" title="Copy a link to this exact view">Copy view link</button>
+    <button id="clear">Clear pins</button>
+  </div>
+</div>
+<div id="pick"></div>
+<div id="hint">click: pin and coordinates · shift-click: measure</div>
+<script type="module">
+import * as THREE from 'three';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { texture, uv, vec3 } from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { dressCanopy, dressNozzles } from './js/aircraft/AircraftMaterials.js';
+import { ENGINE_NOZZLES } from './js/constants/aircraft.js';
+import LandingGear from './js/aircraft/LandingGear.js';
+import GearSequence from './js/flight/GearSequence.js';
+
+const MODEL = 'assets/models/rafale/ada/Rafale.gltf';
+const STORES = /^(Exocet|GBU-24.|Damocles|FuelTank.|Meteor.|MICA.|Pylon.*)$/;
+const VIEWS = {
+  'front ¾': [0.7, 0.25, 0.8],
+  'rear ¾': [0.8, 0.5, -0.9],
+  port: [1, 0, 0],
+  starboard: [-1, 0, 0],
+  top: [0, 1, 0],
+  bottom: [0, -1, 0],
+  front: [0, 0.05, 1],
+  rear: [0, 0.1, -1],
+  below: [0.4, -0.8, 0.3],
+};
+const BACKGROUNDS = { sky: 0x9fb3c8, dark: 0x1b1e23, light: 0xd9dde2 };
+
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const numbers = (s) => s.split(',').map(Number);
+// Controls take their first value from the URL
+for (const id of ['mode', 'gear', 'exp', 'env', 'bg']) if (q.has(id)) $(id).value = q.get(id);
+if (q.has('sun')) [$('azimuth').value, $('elevation').value] = numbers(q.get('sun'));
+if (q.get('stores') === '0') $('stores').checked = false;
+if (q.get('canopy') === '0') $('canopy').checked = false;
+if (q.get('ui') === '0') for (const id of ['panel', 'hint']) $(id).style.display = 'none';
+
+const renderer = new THREE.WebGPURenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+await renderer.init();
+
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight(0xfff4e0, 3);
+scene.add(sun);
+
+const ortho = parseFloat(q.get('ortho') || '0');
+const aspect = () => window.innerWidth / window.innerHeight;
+const camera = ortho
+  ? new THREE.OrthographicCamera(-ortho * aspect(), ortho * aspect(), ortho, -ortho, 0.05, 400)
+  : new THREE.PerspectiveCamera(parseFloat(q.get('fov') || '35'), aspect(), 0.05, 400);
+if (q.has('up')) camera.up.set(...numbers(q.get('up')));
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.12;
+
+// --- The aircraft: loaded again by "Reload textures", past the browser's cache ---
+let model = null;
+let gear = null;
+let centre = new THREE.Vector3();
+let span = 16;
+const sequence = new GearSequence();
+const pins = new THREE.Group();
+scene.add(pins);
+
+async function load() {
+  const stamp = `v=${Date.now()}`;
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((url) => (/^(data|blob):/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}${stamp}`));
+  const gltf = await new GLTFLoader(manager).loadAsync(MODEL);
+  if (model) scene.remove(model);
+  model = gltf.scene;
+  scene.add(model);
+  const box = new THREE.Box3().setFromObject(model);
+  centre = box.getCenter(new THREE.Vector3());
+  span = Math.max(...box.getSize(new THREE.Vector3()).toArray());
+  // The materials the game puts on the model
+  model.traverse((o) => {
+    if (o.isMesh) o.userData.lit = o.material;
+  });
+  for (const o of dressCanopy(model)) o.userData.lit = o.material;
+  const nozzles = dressNozzles(new MeshStandardNodeMaterial());
+  for (const { mesh } of ENGINE_NOZZLES) {
+    const o = model.getObjectByName(mesh);
+    if (o) o.userData.lit = o.material = nozzles;
+  }
+  gear = new LandingGear(model);
+  // Its own meshes too (the gear splits the nose door in two)
+  model.traverse((o) => {
+    if (o.isMesh) o.userData.lit ??= o.material;
+  });
+  apply();
+}
+
+/** One material for each of the model's textured materials, showing one of its maps unlit */
+const flat = new Map();
+function flatMaterial(lit, mode) {
+  const key = `${lit.uuid}:${mode}`;
+  if (!flat.has(key)) {
+    const m = new MeshBasicNodeMaterial();
+    if (mode === 'colour' && lit.map) m.colorNode = texture(lit.map, uv());
+    else if (mode === 'roughness' && lit.roughnessMap) m.colorNode = vec3(texture(lit.roughnessMap, uv()).g);
+    else return lit;
+    flat.set(key, m);
+  }
+  return flat.get(key);
+}
+const clay = new MeshStandardNodeMaterial({ color: 0x9a9da2, roughness: 0.6 });
+
+function apply() {
+  if (!model) return;
+  const mode = $('mode').value;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const glass = /^Glass/.test(o.name);
+    if (glass) o.visible = $('canopy').checked;
+    else if (mode === 'clay') o.material = clay;
+    else o.material = mode === 'lit' ? o.userData.lit : flatMaterial(o.userData.lit, mode);
+  });
+  model.traverse((o) => {
+    if (STORES.test(o.name)) o.visible = $('stores').checked;
+  });
+  sequence.position = parseFloat($('gear').value);
+  gear.update(sequence);
+  const azimuth = THREE.MathUtils.degToRad(parseFloat($('azimuth').value));
+  const elevation = THREE.MathUtils.degToRad(parseFloat($('elevation').value));
+  sun.position.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation)).multiplyScalar(20);
+  renderer.toneMappingExposure = parseFloat($('exp').value);
+  scene.environmentIntensity = parseFloat($('env').value);
+  scene.background = new THREE.Color(BACKGROUNDS[$('bg').value] ?? BACKGROUNDS.sky);
+}
+for (const id of ['mode', 'stores', 'canopy', 'gear', 'azimuth', 'elevation', 'exp', 'env', 'bg']) $(id).addEventListener('input', apply);
+
+/** Looks at `target` from `direction`, at `distance` times the framing of the whole aircraft */
+function look(direction, target = centre, distance = 1) {
+  const v = new THREE.Vector3(...direction).normalize();
+  // Straight up or down: the nose toward the top of the screen
+  if (!q.has('up')) camera.up.set(0, Math.abs(v.y) > 0.99 ? 0 : 1, Math.abs(v.y) > 0.99 ? 1 : 0);
+  controls.target.copy(target);
+  camera.position.copy(target).addScaledVector(v, distance * span * 1.3);
+  camera.lookAt(target);
+  controls.update();
+}
+for (const [name, direction] of Object.entries(VIEWS)) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => look(direction);
+  $('views').appendChild(b);
+}
+
+await load();
+if (q.has('cam')) {
+  // A view copied by "Copy view link": camera position and target
+  const c = numbers(q.get('cam'));
+  camera.position.set(c[0], c[1], c[2]);
+  controls.target.set(c[3], c[4], c[5]);
+  controls.update();
+} else {
+  look(
+    q.has('dir') ? numbers(q.get('dir')) : (VIEWS[q.get('view')] ?? VIEWS['front ¾']),
+    q.has('t') ? new THREE.Vector3(...numbers(q.get('t'))) : centre,
+    parseFloat(q.get('d') || '1'),
+  );
+}
+
+$('reload').onclick = async () => {
+  $('reload').textContent = 'Loading…';
+  await load();
+  $('reload').textContent = 'Reload textures';
+};
+$('clear').onclick = () => {
+  pins.clear();
+  picked.length = 0;
+  $('pick').textContent = '';
+};
+$('copy').onclick = () => {
+  const p = new URLSearchParams();
+  p.set('cam', [...camera.position.toArray(), ...controls.target.toArray()].map((x) => x.toFixed(3)).join(','));
+  p.set('sun', `${$('azimuth').value},${$('elevation').value}`);
+  for (const id of ['mode', 'gear', 'exp', 'env', 'bg']) p.set(id, $(id).value);
+  if (!$('stores').checked) p.set('stores', '0');
+  if (!$('canopy').checked) p.set('canopy', '0');
+  navigator.clipboard.writeText(`${location.origin}${location.pathname}?${p}`);
+};
+
+// --- Pins: a click that is not a drag picks the point of the aircraft under the pointer ---
+const raycaster = new THREE.Raycaster();
+const picked = [];
+let down = null;
+renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || e.button !== 0) return;
+  raycaster.setFromCamera(new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2), camera);
+  const hit = raycaster.intersectObject(model, true).find((h) => h.object.visible && !/^Glass/.test(h.object.name));
+  if (!hit) return;
+  const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  if (!e.shiftKey || picked.length !== 1) {
+    pins.clear();
+    picked.length = 0;
+  }
+  picked.push({ part: hit.object.name, p: hit.point.clone(), n: normal });
+  const pin = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 8), new MeshBasicNodeMaterial({ color: picked.length === 1 ? 0xff3355 : 0x33c8ff }));
+  pin.position.copy(hit.point);
+  pins.add(pin);
+  describe();
+});
+
+function describe() {
+  const f = (x) => x.toFixed(3);
+  const lines = picked.map(({ part, p, n }, k) => {
+    const where = Math.abs(n.y) > 0.5 ? `wing/top-bottom at: [${f(p.z)}, ${f(Math.abs(p.x))}]` : `side at: [${f(p.z)}, ${f(p.y)}]`;
+    return `${k ? 'B' : 'A'}  ${part}\n   x ${f(p.x)}  y ${f(p.y)}  z ${f(p.z)}   normal ${n.x.toFixed(2)}, ${n.y.toFixed(2)}, ${n.z.toFixed(2)}\n   ${where}`;
+  });
+  if (picked.length === 2) {
+    const d = picked[1].p.clone().sub(picked[0].p);
+    lines.push(`A→B  ${f(d.length())} m   (dx ${f(d.x)}  dy ${f(d.y)}  dz ${f(d.z)})`);
+  }
+  $('pick').textContent = lines.join('\n');
+  navigator.clipboard?.writeText($('pick').textContent).catch(() => {});
+}
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (camera.isOrthographicCamera) {
+    camera.left = -ortho * aspect();
+    camera.right = ortho * aspect();
+  } else camera.aspect = aspect();
+  camera.updateProjectionMatrix();
+});
+
+let frames = 0;
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+  if (++frames === 3) document.title = 'ready';
+});
+</script>
+</body>
+</html>
