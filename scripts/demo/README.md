@@ -1,12 +1,12 @@
 # Demo film
 
-The 4K demo film of OpenSkyFlight 2.0 (3 min 14 s, 3840×2160, 60 fps) is
+The 4K demo film of OpenSkyFlight (3 min 14 s, 3840×2160, 60 fps) is
 made entirely from the sources of this repository and one music file:
 
 | File | Role |
 |---|---|
-| `scripts/demo/shots.js` | The shot list: 46 shots placed on the bars of the music (place, light, weather, aircraft path, camera rig) |
-| `js/cinematic/` | The cinematic mode of the application: imposed flight paths over the relief and camera rigs (see `CinematicDirector.js` for the shot format) |
+| `scripts/demo/shots.js` | The shot list: 43 shots placed on the bars of the music (place, light, weather, aircraft path or figures, camera rig) |
+| `js/cinematic/` | The cinematic mode of the application: imposed flight paths over the relief (`FlightPath.js`), aerobatic figures (`FigurePath.js`: loops, half rolls, break turns) and camera rigs (see `CinematicDirector.js` for the shot format) |
 | `scripts/cinematic-record.js` | Records shots frame by frame in Chrome, or saves preview stills |
 | `scripts/demo/edit.js` | Cuts the film on the music: transitions, letterbox, titles, grade |
 | `scripts/demo/thumbnail.js` | Draws the YouTube thumbnails from `demo/youtube/thumbnail*.html` |
@@ -42,7 +42,7 @@ node scripts/serve.js --port 3002
 
    ```bash
    node scripts/cinematic-record.js --url http://localhost:3002/ --shots scripts/demo/shots.js \
-     --out demo/preview --preview 3 --only a2-valley-chase,c5-yosemite-chase
+     --out demo/preview --preview 3 --only a2-aletsch-break,fj2-fuji-crater
    ```
 
 2. **Record** the shots at 4K 60 fps into `demo/clips` (all of them without
@@ -51,7 +51,7 @@ node scripts/serve.js --port 3002
 
    ```bash
    node scripts/cinematic-record.js --url http://localhost:3002/ --shots scripts/demo/shots.js \
-     --out demo/clips [--only a2-valley-chase]
+     --out demo/clips [--only a2-aletsch-break]
    ```
 
 3. **Edit** the film (about 6 minutes in 4K; `--scale 0.5` makes a 1080p
@@ -84,3 +84,12 @@ the relief at its lowest resolution, airborne cameras do better; narrow
 fjords (Geirangerfjord), mesas (Monument Valley) and small canyons (Rainbow
 Canyon) came out with aberrant relief; night views away from the twilight
 show a flat brown ground, and close city lights look poor.
+
+Lessons from the second: the imagery is photographed from above, so cliffs
+seen from the side are stretched photographs (Grand Canyon walls, Yosemite,
+north faces) while the same places hold when looked down on; volcanoes
+(Mount Fuji, Mount St Helens) and glaciers suit the 30 m elevation data;
+lagoons are drawn with the sea floor's relief (Bora Bora), dune fields lack
+fine imagery (Namib); lighting a place from the side the imagery's own sun
+was on hides its baked shadows; preview stills may be taken before the
+exposure and the terrain shadows settle, recordings are not.

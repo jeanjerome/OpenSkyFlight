@@ -49,19 +49,22 @@ const frameOf = (bar) => Math.max(0, Math.round((BAR0 + bar * BAR) * FPS));
 
 /** Transition into a shot (xfade type, seconds); none: a cut */
 const TRANSITIONS = {
-  'i1-sunrise-pan': ['fade', 1.2],
-  'i2-sunrise-approach': ['fade', 0.8],
+  'i1-dawn-wing': ['fade', 1.0],
+  'i2-dawn-burner': ['fade', 0.8],
   'a1-aletsch-dive': ['fadewhite', 0.3],
+  'c10-canyon-plunge': ['fadewhite', 0.4],
   'b1-stratosphere': ['fadewhite', 0.5],
   'b3-under-deck': ['fade', 1.2],
   'c13a-cloud-breakout': ['fadewhite', 0.3],
-  'c6-half-dome': ['fadewhite', 0.5],
-  'c7-canyon-tracking': ['smoothleft', 0.35],
+  'fj1-fuji-flank': ['fadewhite', 0.4],
+  'h1-st-helens-breach': ['smoothleft', 0.35],
   'd1-sunset-crossing': ['fadeblack', 1.0],
   'e1-afterglow-orbit': ['fade', 1.0],
   'f1-sunrise-climb': ['fadewhite', 0.3],
   'f13-everest-sunrise': ['fade', 0.5],
   'f2-everest-pass': ['fadewhite', 0.5],
+  'n1-nanga-approach': ['fadewhite', 0.4],
+  'f10-summit-run': ['fadewhite', 0.4],
   'g1-departure': ['fade', 1.2],
   'g2-back-to-orbit': ['fade', 1.5],
 };
@@ -76,7 +79,7 @@ const LETTERBOX = [
 const BOX_EASE = 0.7;
 
 /** Fade in from black at the start, out to black at the end (s) */
-const FADE_IN = 2.0;
+const FADE_IN = 0.8;
 const FADE_OUT = 3.0;
 
 /** Titles: [id, html, first bar, last bar] */
@@ -85,17 +88,18 @@ const LOWER_THIRD = (place, detail) =>
 const TITLES = [
   [
     'title',
-    `<div class="title"><div class="name">OPENSKYFLIGHT</div><div class="tag">Real-world flight&ensp;·&ensp;WebGPU</div></div>`,
-    -5.2,
+    `<div class="title low"><div class="name">OPENSKYFLIGHT</div><div class="tag">Real-world flight&ensp;·&ensp;WebGPU</div></div>`,
+    -4.8,
     -0.6,
   ],
   ['aletsch', LOWER_THIRD('ALETSCH GLACIER', 'Switzerland'), 0.6, 3.6],
+  ['canyon', LOWER_THIRD('GRAND CANYON', 'Arizona'), 8.3, 10.8],
   ['strato', LOWER_THIRD('STRATOSPHERE', '17 000 m'), 16.5, 18.8],
-  ['yosemite', LOWER_THIRD('YOSEMITE VALLEY', 'California'), 33.3, 35.8],
-  ['canyon', LOWER_THIRD('GRAND CANYON', 'Arizona'), 36.3, 39.5],
-  ['everest', LOWER_THIRD('MOUNT EVEREST', 'Nepal&ensp;·&ensp;8 849 m'), 68.3, 71.8],
-  ['amadablam', LOWER_THIRD('AMA DABLAM', 'Nepal&ensp;·&ensp;6 812 m'), 76.2, 77.9],
-  ['matterhorn', LOWER_THIRD('MATTERHORN', 'Switzerland&ensp;·&ensp;4 478 m'), 78.2, 79.9],
+  ['fuji', LOWER_THIRD('MOUNT FUJI', 'Japan&ensp;·&ensp;3 776 m'), 37.3, 39.8],
+  ['sthelens', LOWER_THIRD('MOUNT ST. HELENS', 'Washington&ensp;·&ensp;2 549 m'), 44.3, 46.8],
+  ['everest', LOWER_THIRD('MOUNT EVEREST', 'Nepal&ensp;·&ensp;8 849 m'), 70.3, 73.5],
+  ['amadablam', LOWER_THIRD('AMA DABLAM', 'Nepal&ensp;·&ensp;6 812 m'), 74.2, 75.9],
+  ['nanga', LOWER_THIRD('NANGA PARBAT', 'Pakistan&ensp;·&ensp;8 126 m'), 76.3, 78.2],
   ['montblanc2', LOWER_THIRD('MONT BLANC', 'France&ensp;·&ensp;4 808 m'), 80.3, 83.5],
   [
     'end',
@@ -120,6 +124,9 @@ const STYLE = `
   .tag { margin-top: ${30 * SCALE}px; font-weight: 500; font-size: ${54 * SCALE}px; letter-spacing: .3em; text-transform: uppercase; opacity: .9; }
   .credit { margin-top: ${90 * SCALE}px; font-weight: 500; font-size: ${42 * SCALE}px; letter-spacing: .18em; opacity: .75; }
   .end { justify-content: center; }
+  .low { justify-content: flex-end; padding-bottom: ${330 * SCALE}px; box-sizing: border-box; }
+  .low .name { font-size: ${120 * SCALE}px; }
+  .low .tag { margin-top: ${18 * SCALE}px; font-size: ${40 * SCALE}px; }
   .lt { position: absolute; left: ${170 * SCALE}px; bottom: ${380 * SCALE}px; text-shadow: 0 0 ${24 * SCALE}px rgba(0,0,0,.55); }
   .rule { width: ${120 * SCALE}px; height: ${6 * SCALE}px; background: #fff; margin-bottom: ${26 * SCALE}px; box-shadow: 0 0 ${18 * SCALE}px rgba(0,0,0,.4); }
   .place { font-weight: 600; font-size: ${96 * SCALE}px; letter-spacing: .14em; }

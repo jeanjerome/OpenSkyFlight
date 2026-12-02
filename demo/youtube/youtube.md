@@ -10,26 +10,30 @@ Thumbnails (1920×1080 JPG, under 2 MB): `thumbnail.jpg` (EN), `thumbnail-fr.jpg
 
 1. **OpenSkyFlight 2.0 — Fly the Whole Earth in Your Browser (Open Source, WebGPU, 4K)**
 2. I Built an Open-Source Flight Simulator That Runs in Your Browser | OpenSkyFlight 2.0
-3. Rafale Over the Alps, Grand Canyon & Everest — 100% in a Browser | OpenSkyFlight 2.0
+3. Rafale Over the Alps, Mount Fuji, Nanga Parbat & Everest — 100% in a Browser | OpenSkyFlight 2.0
+4. A Fighter Jet Loops Over Mont Blanc and Rolls Inverted Over Mount Fuji — In a Browser Tab
 
 ### Description
 
 ```
-A Rafale low over the Chamonix valley, through the clouds, down the Grand Canyon, past Mount Everest, up to the stratosphere — every frame comes from OpenSkyFlight 2.0, an open-source flight simulator that runs in your web browser with WebGPU, over the real Earth.
+A Rafale diving onto the Aletsch glacier, down the bends of the Grand Canyon, looping above the clouds, inverted over the crater of Mount Fuji, inside Mount St Helens, up the Rupal face of Nanga Parbat and past Mount Everest — every frame comes from OpenSkyFlight 2.0, an open-source flight simulator that runs in your web browser with WebGPU, over the real Earth.
 
 💻 Source code (open source): https://github.com/jeanjerome/OpenSkyFlight
 ⭐ Star the repo if you like it — issues and pull requests welcome!
 
 ⏱️ CHAPTERS
-0:00 From orbit to sunrise over Mont Blanc
-0:14 Low level in the Chamonix valley
-0:44 Stratosphere & Yosemite Valley
-0:58 Through the clouds, down into Yosemite
-1:20 Grand Canyon
+0:00 Rafale at sunrise over Mont Blanc
+0:14 Aletsch Glacier: vertical dive and 9 g break turn
+0:29 Grand Canyon
+0:44 Stratosphere, then up through the cloud deck
+0:58 Above the clouds: loop and aileron roll
+1:22 Mount Fuji: inverted over the crater
+1:35 Mount St Helens: break turn inside the crater
 1:42 Sunset over the Grand Canyon
-1:57 Blue hour above the Alps
-2:11 Sunrise & Mount Everest
-2:26 Mont Blanc massif
+1:57 Blue hour and full moon above the Alps
+2:11 Sunrise, Mount Everest, Ama Dablam
+2:33 Nanga Parbat
+2:41 Mont Blanc: vertical climb
 2:55 Back to orbit
 
 ✈️ WHAT'S IN OPENSKYFLIGHT 2.0
@@ -63,7 +67,7 @@ JavaScript · Three.js (WebGPU renderer, TSL shaders) · three-tile (terrain LOD
 ### Tags
 
 ```
-OpenSkyFlight, open source flight simulator, browser flight simulator, WebGPU, Three.js, flight simulator, Rafale, Dassault Rafale, fighter jet, low level flight, Mont Blanc, Chamonix, Grand Canyon, Yosemite, Mount Everest, volumetric clouds, real world terrain, satellite imagery, javascript, web game, 4K, cinematic
+OpenSkyFlight, open source flight simulator, browser flight simulator, WebGPU, Three.js, flight simulator, Rafale, Dassault Rafale, fighter jet, low level flight, Mont Blanc, Aletsch glacier, Grand Canyon, Mount Fuji, Mount St Helens, Nanga Parbat, Mount Everest, aerobatics, loop, volumetric clouds, real world terrain, satellite imagery, javascript, web game, 4K, cinematic
 ```
 
 ---
@@ -74,26 +78,30 @@ OpenSkyFlight, open source flight simulator, browser flight simulator, WebGPU, T
 
 1. **OpenSkyFlight 2.0 — Toute la Terre dans ton navigateur (Open Source, WebGPU, 4K)**
 2. J'ai créé un simulateur de vol open source qui tourne dans le navigateur | OpenSkyFlight 2.0
-3. Rafale au ras des Alpes, du Grand Canyon et de l'Everest — 100 % navigateur | OpenSkyFlight 2.0
+3. Rafale sur les Alpes, le mont Fuji, le Nanga Parbat et l'Everest — 100 % navigateur | OpenSkyFlight 2.0
+4. Un Rafale fait une boucle sur le Mont-Blanc et passe sur le dos au-dessus du Fuji — dans un onglet de navigateur
 
 ### Description
 
 ```
-Un Rafale en rase-motte dans la vallée de Chamonix, à travers les nuages, au fond du Grand Canyon, au-dessus de l'Everest, jusqu'à la stratosphère : chaque image vient d'OpenSkyFlight 2.0, un simulateur de vol open source qui tourne dans le navigateur grâce à WebGPU, au-dessus de la vraie Terre.
+Un Rafale en piqué sur le glacier d'Aletsch, dans les méandres du Grand Canyon, en boucle au-dessus des nuages, sur le dos au-dessus du cratère du mont Fuji, dans celui du mont Saint Helens, le long de la face Rupal du Nanga Parbat et au-dessus de l'Everest : chaque image vient d'OpenSkyFlight 2.0, un simulateur de vol open source qui tourne dans le navigateur grâce à WebGPU, au-dessus de la vraie Terre.
 
 💻 Code source (open source) : https://github.com/jeanjerome/OpenSkyFlight
 ⭐ Une étoile sur le dépôt si ça te plaît — issues et pull requests bienvenues !
 
 ⏱️ CHAPITRES
-0:00 De l'orbite au lever de soleil sur le Mont-Blanc
-0:14 Rase-motte dans la vallée de Chamonix
-0:44 Stratosphère et vallée de Yosemite
-0:58 À travers les nuages, plongée sur Yosemite
-1:20 Grand Canyon
+0:00 Le Rafale au lever du soleil sur le Mont-Blanc
+0:14 Glacier d'Aletsch : piqué vertical et virage à 9 g
+0:29 Grand Canyon
+0:44 Stratosphère, puis traversée de la couche de nuages
+0:58 Au-dessus des nuages : boucle et tonneau
+1:22 Mont Fuji : sur le dos au-dessus du cratère
+1:35 Mont Saint Helens : virage serré dans le cratère
 1:42 Coucher de soleil sur le Grand Canyon
-1:57 Heure bleue au-dessus des Alpes
-2:11 Lever de soleil et Everest
-2:26 Massif du Mont-Blanc
+1:57 Heure bleue et pleine lune sur les Alpes
+2:11 Lever de soleil, Everest, Ama Dablam
+2:33 Nanga Parbat
+2:41 Mont-Blanc : montée à la verticale
 2:55 Retour en orbite
 
 ✈️ AU PROGRAMME D'OPENSKYFLIGHT 2.0
@@ -127,5 +135,5 @@ JavaScript · Three.js (rendu WebGPU, shaders TSL) · three-tile (niveaux de dé
 ### Tags
 
 ```
-OpenSkyFlight, simulateur de vol open source, simulateur de vol navigateur, WebGPU, Three.js, simulateur de vol, Rafale, Dassault Rafale, avion de chasse, rase-motte, Mont-Blanc, Chamonix, Grand Canyon, Yosemite, Everest, nuages volumétriques, relief réel, imagerie satellite, javascript, 4K, cinématique
+OpenSkyFlight, simulateur de vol open source, simulateur de vol navigateur, WebGPU, Three.js, simulateur de vol, Rafale, Dassault Rafale, avion de chasse, rase-motte, Mont-Blanc, glacier d'Aletsch, Grand Canyon, mont Fuji, mont Saint Helens, Nanga Parbat, Everest, voltige, boucle, nuages volumétriques, relief réel, imagerie satellite, javascript, 4K, cinématique
 ```

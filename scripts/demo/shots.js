@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { eciToEcefMatrix, julianDate, moonDirectionECI } from '../../js/atmosphere/ephemeris.js';
 import { sunPosition } from '../../js/atmosphere/sunPosition.js';
+import FigurePath from '../../js/cinematic/FigurePath.js';
 
 /** Length of a bar (s) and time of bar 0 in the music (s) */
 export const BAR = 4 * 0.4580016;
@@ -67,6 +68,11 @@ function crossing(camera, { elevation, azimuth }, distance, angle = 90, along = 
     });
   });
 }
+/** Path times at which the moves of a figure start, flown with these options (s) */
+function moveTimes(figure, options) {
+  const path = new FigurePath({ x: 0, z: 0, msl: figure.start.msl }, figure.heading, figure.moves, () => 0, options);
+  return figure.moves.map((_, i) => path.timeAtMove(i));
+}
 /** A pass in front of the sun of that day and time */
 const sunCrossing = (camera, env, distance) =>
   crossing(camera, sunPosition(camera.lat, env.dayOfYear, env.timeOfDay), distance);
@@ -95,13 +101,11 @@ const moonCrossing = (camera, env, distance, angle, along) =>
 
 /** Shots followed by a long transition: they run on for longer */
 const LONG_HANDLE = new Set([
-  'i0-orbit-view',
-  'i1-sunrise-pan',
-  'a8-mer-de-glace-dive',
+  'i0-dawn-reveal',
+  'i1-dawn-wing',
   'b1-stratosphere',
-  'c12-canyon-pull-up',
+  'h2-st-helens-break',
   'd1-sunset-crossing',
-  'd2-canyon-golden',
   'f12-summit-vertical',
   'g1-departure',
 ]);
@@ -116,14 +120,11 @@ function shot(bar, bars, def) {
 
 /** Terrain centres: the shots of one region share theirs, so the terrain is not rebuilt between them */
 const CHAMONIX = [45.92, 6.87];
-const YOSEMITE = [37.73, -119.62];
 const GRAND_CANYON = [36.09, -112.1];
 const EVEREST = [27.98, 86.87];
-const ZERMATT = [45.99, 7.7];
 const ALETSCH = [46.49, 8.03];
 
 const MONT_BLANC = at(45.8326, 6.8652);
-const MATTERHORN = at(45.9763, 7.6586);
 const AIGUILLE_DU_MIDI = at(45.8786, 6.8872);
 const KALA_PATTHAR = at(27.9957, 86.8285);
 const HOPI_POINT = at(36.0757, -112.1545);
@@ -166,10 +167,6 @@ const CHAMONIX_PHOTO = { dayOfYear: 260, timeOfDay: 10.8 };
  * shading keeps the snowfields from reading flat white
  */
 const ALETSCH_PHOTO = { dayOfYear: 260, timeOfDay: 8.25 };
-/** Matterhorn: azimuth 165°, elevation 40° (CHAMONIX_PHOTO an hour later) */
-const MATTERHORN_PHOTO = { dayOfYear: 260, timeOfDay: 11.2 };
-/** Yosemite Valley: azimuth 158°, elevation 37° */
-const YOSEMITE_PHOTO = { dayOfYear: 300, timeOfDay: 10.8 };
 /** Grand Canyon: azimuth 170°, elevation 35° */
 const CANYON_PHOTO = { dayOfYear: 320, timeOfDay: 11.4, lensFlare: true };
 const CANYON_SUNSET = { dayOfYear: 200, timeOfDay: 18.9, lensFlare: true };
@@ -318,38 +315,6 @@ const ALETSCH_A1_T0 = ALETSCH_LEVEL_BEFORE / ALETSCH_SPEED - 1.4;
 /** a2 skips the last 0.6 s of the pull-out: it opens on the roll into the turn */
 const ALETSCH_A2_T0 = ALETSCH_A1_T0 + 4 * BAR + 0.6;
 
-/**
- * East to west over the ridge above Vallorcine (2 070 m), down 750 m onto
- * Le Buet, up the Bérard valley, then a pull-up to the vertical before the
- * wall at its head. Slower at the ridge, then faster with the afterburner;
- * the ridge is passed inverted, pulling toward the valley floor.
- */
-const BERARD = [
-  at(46.026, 6.99, { agl: 150 }),
-  at(46.0245, 6.965, { agl: 150 }),
-  at(46.023, 6.946, { agl: 200 }),
-  at(46.0224, 6.9201, { agl: 150 }),
-  at(46.0187, 6.9055, { agl: 150 }),
-  at(46.0136, 6.8904, { agl: 150 }),
-  at(46.0057, 6.8782, { agl: 150 }),
-  at(46.003, 6.8743, { agl: 150 }),
-  at(45.9998, 6.8684, { msl: 2600 }),
-  at(45.9987, 6.8664, { msl: 3400 }),
-  at(45.9985, 6.866, { msl: 4200 }),
-];
-const BERARD_OPTIONS = {
-  // Path time: over the ridge at about 17 s
-  speed: [
-    [15, 200],
-    [24, 260],
-  ],
-  maxGradient: 3,
-  smoothing: 500,
-  minLoad: -3,
-  invert: true,
-  rollRate: 150,
-};
-
 /** Over the Brévent, down into the valley, up the Bossons glacier to the summit */
 const CROSS = [
   at(45.962, 6.8, { msl: 2900 }),
@@ -426,23 +391,7 @@ const SUMMIT_CLIMB = [
 const SUMMIT_OPTIONS = { speed: 240, maxGradient: 4, smoothing: 40, maxLoad: 100 };
 /** Path time abeam of the summit (s) */
 const SUMMIT_TIME = 8000 / 240;
-/**
- * 450 m to the right of SUMMIT_CLIMB's level leg and 145 m above it: abeam,
- * the line of sight through the aircraft meets the summit dome 50 m below
- * the top, the aircraft seen against the snow of its south-east faces, which
- * the sun of the imagery lights (its north-west faces are in the photos' shadow)
- */
-const SUMMIT_ESCORT = [-8000, 4000].map((d) =>
-  offset(offset(SUMMIT_ABEAM, SUMMIT_HEADING + 90, 450), SUMMIT_HEADING, d, { msl: SUMMIT_ABEAM.msl + 145 }),
-);
 
-/** Toward the sunrise, above the clouds, to the camera */
-const SUNRISE_RUN = [
-  at(45.86, 7.02, { msl: 4000 }),
-  at(45.845, 6.9, { msl: 3900 }),
-  at(45.838, 6.78, { msl: 3800 }),
-  at(45.835, 6.7, { msl: 3800 }),
-];
 /**
  * Out of a closed cloud deck straight into the rising sun: level inside the
  * deck, then a steady 20° climb, on one heading, the sun's at SUNRISE_DECK.
@@ -516,18 +465,6 @@ const DEPARTURE = [
   at(45.905, 7.05, { msl: 6400 }),
 ];
 
-/** Yosemite Valley from the west, under El Capitan, up past Half Dome */
-const YOSEMITE_RUN = [
-  at(37.7165, -119.7, { agl: 150 }),
-  at(37.72, -119.67, { agl: 100 }),
-  at(37.725, -119.645, { agl: 90 }),
-  at(37.729, -119.625, { agl: 90 }),
-  at(37.736, -119.605, { agl: 90 }),
-  at(37.741, -119.585, { agl: 90 }),
-  at(37.744, -119.565, { agl: 120 }),
-  at(37.749, -119.545, { msl: 2500 }),
-  at(37.753, -119.53, { msl: 3300 }),
-];
 /** Down Yosemite Valley from the east, over the camera at Tunnel View */
 const YOSEMITE_WEST = [
   at(37.742, -119.585, { agl: 110 }),
@@ -538,7 +475,6 @@ const YOSEMITE_WEST = [
   at(37.7165, -119.69, { agl: 120 }),
   at(37.714, -119.71, { agl: 300 }),
 ];
-const YOSEMITE_OPTIONS = { speed: 230, smoothing: 250, maxGradient: 0.6 };
 const TUNNEL_VIEW = at(37.7156, -119.6772);
 
 /** Down the Colorado in the Grand Canyon, east to west, below the rims */
@@ -562,6 +498,8 @@ const CANYON_PULL = [
   at(36.1005, -112.104, { msl: 2700 }),
   at(36.101, -112.108, { msl: 3500 }),
 ];
+/** Turning as hard as the river does: up to 4 g and 80° of bank in its bends */
+const CANYON_BENDS = { speed: 240, smoothing: 300, turnLimit: 6, maxBank: 80, rollRate: 160 };
 const CANYON_TURN = circle(at(36.095, -112.1), 1600, 90, 300, 10, { msl: 1700 });
 
 /** High above the Alps toward the lowlands of Geneva, whose lights show far ahead */
@@ -609,27 +547,6 @@ const AMA_DABLAM_RUN = [-4000, -2000, 0, 2000, 4000].map((d) =>
   offset(AMA_DABLAM_PASS_POINT, 0, d, { msl: AMA_DABLAM_PASS_POINT.msl }),
 );
 /**
- * Toward the Matterhorn from the north-east, above Zermatt: the camera at
- * 150 m/s, level, the aircraft at 240 m/s on a line 25 m to its right and
- * 8 m below at the start of the shot (30 m behind it), climbing so that,
- * seen from the camera, it pulls away toward the summit: it shrinks toward
- * the pyramid and stands out against its shaded east face instead of
- * the snowfields below the horizon
- */
-const MATTERHORN_HEADING = 225;
-const MATTERHORN_CAMERA_START = offset(MATTERHORN, MATTERHORN_HEADING + 180, 8000, { msl: 3800 });
-const MATTERHORN_CAMERA_RUN = [0, 3000].map((d) =>
-  offset(MATTERHORN_CAMERA_START, MATTERHORN_HEADING, d, { msl: MATTERHORN_CAMERA_START.msl }),
-);
-/** 5.5 m/s of climb against 90 m/s of overtaking: the aircraft heads 3.5° above the camera's level, just under the summit */
-const MATTERHORN_GRADIENT = 0.023;
-const MATTERHORN_RUN = Array.from({ length: 17 }, (_, i) => {
-  const d = -4000 + i * 500;
-  return offset(offset(MATTERHORN_CAMERA_START, MATTERHORN_HEADING + 90, 25), MATTERHORN_HEADING, d, {
-    msl: MATTERHORN_CAMERA_START.msl - 8 + (d + 30) * MATTERHORN_GRADIENT,
-  });
-});
-/**
  * 18 km north-west of Mont Blanc, above the cloud deck (its tops reach 4,050 m):
  * the moon of MOONRISE rises just left of the summit, which stands 1.2° high
  */
@@ -645,71 +562,198 @@ const MOONLIT_RUN = [-3000, -1000, 0, 1500, 3000].map((d) =>
   offset(offset(MOONLIT_CAMERA, 60, 40), 330, d, { msl: MOONLIT_CAMERA.msl - 10 }),
 );
 
+/**
+ * North-north-west past the east side of Mont Blanc, above the morning
+ * clouds: the rising sun lights the aircraft's right side, and the massif
+ * stands behind it seen from that side
+ */
+const DAWN_START = at(45.74, 6.985);
+const DAWN_ALONG = [0, 4000, 8000, 12000, 16000, 20000];
+const DAWN_RUN = DAWN_ALONG.map((d) => offset(DAWN_START, 340, d, { msl: 4350 }));
+/** 26 m to the right of DAWN_RUN and 3 m above it, for a camera in formation */
+const DAWN_ESCORT = DAWN_ALONG.map((d) => offset(offset(DAWN_START, 340, d), 70, 26, { msl: 4353 }));
+
+/**
+ * A loop above the cloud deck of CLOUD_CLIMB, on its heading, toward the
+ * morning sun: in at 180 m/s on a 450 m radius (about 8 g at the bottom),
+ * 140 m/s and 3.5 g inverted over the top, 900 m higher, 18 s round
+ */
+const LOOP = {
+  start: offset(CLOUD_PULL, 105, 8500, { msl: 4350 }),
+  heading: 105,
+  moves: [{ straight: 600 }, { pull: 360, radius: 450 }, { straight: 1500 }],
+};
+const LOOP_OPTIONS = { speed: 180, energy: 0.75, minSpeed: 120 };
+const [, LOOP_PULL, LOOP_END] = moveTimes(LOOP, LOOP_OPTIONS);
+const LOOP_TOP = (LOOP_PULL + LOOP_END) / 2;
+
+/**
+ * Mount Fuji from the south-west: 400 m above its flank as it steepens (18°
+ * then 32° of climb), a half roll at the rim, inverted over the crater
+ * pulling down the far side (600 m radius, about 4 g at 155 m/s, 430 m above
+ * the summit), upright again along the north-east flank and level at its
+ * foot. Crossing a crest inverted keeps the pilot under positive g, where
+ * pushing over it at that rate would take −3 g.
+ */
+const FUJI = at(35.3606, 138.7274);
+const FUJI_ORIGIN = [35.36, 138.73];
+const FUJI_HEADING = 45;
+const FUJI_FIGURE = {
+  start: offset(FUJI, FUJI_HEADING + 180, 6000, { msl: 1750 }),
+  heading: FUJI_HEADING,
+  moves: [
+    { straight: 1000 },
+    { pull: 18, radius: 1500 },
+    { straight: 1480 },
+    { pull: 14, radius: 1500 },
+    { straight: 2650 },
+    { roll: 180, over: 350 },
+    { pull: 62, radius: 600 },
+    { roll: 180, over: 350 },
+    { straight: 3000 },
+    { pull: 30, radius: 1200 },
+    { straight: 3000 },
+  ],
+};
+const FUJI_OPTIONS = { speed: 230, energy: 0.6, minSpeed: 140 };
+const FUJI_TIMES = moveTimes(FUJI_FIGURE, FUJI_OPTIONS);
+/** Path times of the half roll at the rim and of the end of the roll back upright */
+const FUJI_ROLL = FUJI_TIMES[5];
+const FUJI_UPRIGHT = FUJI_TIMES[8];
+/** An autumn morning over the bare cone, the sun in the south-east */
+const FUJI_MORNING = { dayOfYear: 290, timeOfDay: 9.5 };
+
+/**
+ * Mount St Helens from the north: up the breach of its horseshoe crater,
+ * 600 m east of its axis, levelling at the height of the rim, then a break
+ * turn to the right round the lava dome inside the amphitheatre (600 m
+ * radius, about 6 g at 190 m/s, 82° of bank) and out north again
+ */
+const ST_HELENS_ORIGIN = [46.2, -122.19];
+const ST_HELENS_DOME = at(46.1965, -122.1885);
+const ST_HELENS_FIGURE = {
+  start: offset(offset(ST_HELENS_DOME, 0, 5100), 90, 600, { msl: 1500 }),
+  heading: 180,
+  moves: [
+    { pull: 19, radius: 2000 },
+    { straight: 2617 },
+    { pull: -19, radius: 3500 },
+    { roll: 82, over: 250 },
+    { pull: 180, radius: 600 },
+    { roll: -82, over: 250 },
+    { straight: 3000 },
+  ],
+};
+const ST_HELENS_OPTIONS = { speed: 215, energy: 0.5, minSpeed: 150 };
+/** Path time of the roll into the break turn */
+const ST_HELENS_ROLL = moveTimes(ST_HELENS_FIGURE, ST_HELENS_OPTIONS)[3];
+const ST_HELENS_MORNING = { dayOfYear: 200, timeOfDay: 10.5 };
+
+/**
+ * North toward the Rupal face of Nanga Parbat, level at 5,800 m, then, 4 km
+ * short of the summit, a pull-up on a 1,000 m radius (about 6 g at 230 m/s)
+ * into a 50° climb up the face. The summits of K2 and Gasherbrum IV show the
+ * spikes of their elevation data from any distance.
+ */
+const NANGA = at(35.2375, 74.5892);
+const NANGA_ORIGIN = [35.2, 74.59];
+const NANGA_FIGURE = {
+  start: offset(NANGA, 180, 13000, { msl: 5800 }),
+  heading: 0,
+  moves: [{ straight: 9000 }, { pull: 50, radius: 1000 }, { straight: 4500 }],
+};
+const NANGA_OPTIONS = { speed: 230, energy: 0.35, minSpeed: 150 };
+const NANGA_PULL = moveTimes(NANGA_FIGURE, NANGA_OPTIONS)[1];
+const NANGA_MORNING = { dayOfYear: 260, timeOfDay: 11 };
+
 // ---------------------------------------------------------------------------
 // Shots
 // ---------------------------------------------------------------------------
 
 export default [
-  // ===== Intro: from orbit down to the sunrise above the sea of clouds =====
+  // ===== Intro: the Rafale at sunrise above the clouds, close up =====
   shot(-8, 3, {
-    name: 'i0-orbit-view',
+    name: 'i0-dawn-reveal',
     origin: CHAMONIX,
-    env: SPACE,
+    env: SUNRISE,
+    aircraft: { path: DAWN_RUN, speed: 200, core: 0.85, t0: 20 },
+    // Close on the nose and the canopy, sliding back along the sunlit side
     camera: {
-      type: 'path',
-      points: [at(45.35, 6.3, { msl: 38000 }), at(45.5, 6.5, { msl: 34000 })],
-      speed: 2800,
-      maxGradient: 20,
-      look: 'forward',
-      pitch: [
-        [0, -24],
-        [6, -30],
+      type: 'orbit',
+      radius: [
+        [0, 12],
+        [6, 17],
       ],
-      yaw: 0,
-      roll: [
-        [0, -4],
-        [6, 0],
+      azimuth: [
+        [0, 158],
+        [6, 105],
       ],
-      fov: 50,
+      elevation: [
+        [0, 2],
+        [6, 7],
+      ],
+      look: [0, 0.5, -2],
+      fov: 38,
     },
   }),
   shot(-5, 2, {
-    name: 'i1-sunrise-pan',
+    name: 'i1-dawn-wing',
     origin: CHAMONIX,
     env: SUNRISE,
+    aircraft: { path: DAWN_RUN, speed: 200, core: 0.85, t0: 30 },
+    // From above and behind: the delta wing and its roundels over the valleys and the clouds
     camera: {
-      type: 'path',
-      points: [at(45.84, 6.735, { msl: 4250 }), at(45.836, 6.775, { msl: 4350 })],
-      speed: 70,
-      look: 'forward',
-      pitch: [
-        [0, -2],
-        [4, 0],
+      type: 'orbit',
+      radius: 20,
+      azimuth: [
+        [0, 35],
+        [4.3, 12],
       ],
-      yaw: [
-        [0, -12],
-        [4, -5],
+      elevation: [
+        [0, 38],
+        [4.3, 30],
       ],
-      fov: 45,
+      look: [0, 0, -3],
+      fov: 40,
     },
   }),
   shot(-3, 3, {
-    name: 'i2-sunrise-approach',
+    name: 'i2-dawn-burner',
     origin: CHAMONIX,
     env: SUNRISE,
-    aircraft: { path: SUNRISE_RUN, speed: 220, core: 0.85 },
+    // The afterburner lights on the last bar of the intro and the aircraft pulls away
+    aircraft: {
+      path: DAWN_RUN,
+      speed: [
+        [43.6, 200],
+        [48, 290],
+      ],
+      core: [
+        [3.4, 0.85],
+        [3.8, 1],
+      ],
+      reheat: [
+        [3.4, 0],
+        [3.9, 1],
+      ],
+      t0: 40,
+    },
+    // In formation on its right, a little ahead, Mont Blanc behind it
     camera: {
-      type: 'fixed',
-      at: { pathTime: 35, side: -45, msl: 3960 },
-      passAt: 5.7,
-      zoom: 0.16,
-      zoomMin: 1.5,
-      zoomMax: 55,
-      lag: 0.15,
+      type: 'path',
+      points: DAWN_ESCORT,
+      speed: 200,
+      t0: 40 - 9 / 200,
+      look: 'aircraft',
+      fov: [
+        [0, 42],
+        [6, 34],
+      ],
+      shake: 0.06,
     },
   }),
 
-  // ===== Drop A: a dive onto the Aletsch glacier, then over the ridge into the Bérard valley =====
+  // ===== Drop A: a dive onto the Aletsch glacier, then down the Grand Canyon =====
   // a1, a2, a3: one flight, down to the ice, the break turn at Konkordiaplatz, down the glacier
   shot(0, 4, {
     name: 'a1-aletsch-dive',
@@ -766,62 +810,74 @@ export default [
       shake: 0.1,
     },
   }),
-  // a4 to a7: one flight over the ridge, down to Le Buet, up the Bérard valley to the vertical
+  // The canyon from above, as the imagery saw it: its cliffs, seen from the side, are stretched photographs
   shot(8, 2, {
-    name: 'a4-berard-ridge',
-    origin: CHAMONIX,
-    env: CHAMONIX_PHOTO,
-    aircraft: { path: BERARD, ...BERARD_OPTIONS, t0: 13 },
+    name: 'c10-canyon-plunge',
+    origin: GRAND_CANYON,
+    env: CANYON_PHOTO,
+    aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, t0: 34, reheat: 1 },
     camera: {
       type: 'chase',
-      offset: [
-        [0, [55, 10, 25]],
-        [4.3, [45, 8, -5]],
-      ],
-      look: [0, -2, 0],
-      fov: 45,
-      lag: 0.2,
-      bankFollow: 0,
+      offset: [0, 20, 28],
+      look: [0, -4, -14],
+      fov: 60,
+      lag: 0.25,
+      bankFollow: 0.2,
       shake: 0.08,
     },
   }),
+  // Down the bends of the Colorado, banking from one into the next
   shot(10, 2, {
-    name: 'a5-berard-dive',
-    origin: CHAMONIX,
-    env: CHAMONIX_PHOTO,
-    aircraft: { path: BERARD, ...BERARD_OPTIONS },
+    name: 'c8-canyon-bends',
+    origin: GRAND_CANYON,
+    env: CANYON_PHOTO,
+    aircraft: { path: CANYON_RUN, ...CANYON_BENDS, t0: 49, reheat: 1 },
     camera: {
-      type: 'fixed',
-      at: { pathTime: 20, side: -350, agl: 60 },
-      passAt: 2.7,
-      zoom: 0.25,
-      zoomMin: 6,
-      zoomMax: 55,
-      lag: 0.1,
+      type: 'orbit',
+      radius: 55,
+      azimuth: [
+        [0, 14],
+        [4.3, -14],
+      ],
+      elevation: [
+        [0, 56],
+        [4.3, 62],
+      ],
+      look: [0, 0, -10],
+      fov: 55,
       shake: 0.08,
     },
   }),
   shot(12, 2, {
-    name: 'a6-berard-valley',
-    origin: CHAMONIX,
-    env: CHAMONIX_PHOTO,
-    aircraft: {
-      path: BERARD,
-      ...BERARD_OPTIONS,
-      t0: 22.5,
-      reheat: [
-        [0, 0],
-        [0.6, 1],
+    name: 'c9-canyon-head-on',
+    origin: GRAND_CANYON,
+    env: CANYON_PHOTO,
+    aircraft: { path: CANYON_RUN, ...CANYON_BENDS, t0: 53.4, reheat: 1 },
+    // Above and ahead of it, looking back down: it comes on over the river
+    camera: {
+      type: 'orbit',
+      radius: [
+        [0, 60],
+        [4.3, 42],
       ],
+      azimuth: [
+        [0, 172],
+        [4.3, 196],
+      ],
+      elevation: [
+        [0, 50],
+        [4.3, 42],
+      ],
+      fov: 50,
+      shake: 0.08,
     },
-    camera: { type: 'chase', offset: [4, 2, 24], look: [0, 0, -40], fov: 58, lag: 0.15, bankFollow: 0.5, shake: 0.12 },
   }),
   shot(14, 2, {
-    name: 'a7-berard-vertical',
-    origin: CHAMONIX,
-    env: CHAMONIX_PHOTO,
-    aircraft: { path: BERARD, ...BERARD_OPTIONS, t0: 35, reheat: 1 },
-    camera: { type: 'chase', offset: [-3, -5, 28], look: [0, 3, -40], fov: 62, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
+    name: 'c12-canyon-pull-up',
+    origin: GRAND_CANYON,
+    env: CANYON_PHOTO,
+    aircraft: { path: CANYON_PULL, speed: 240, maxGradient: 3, smoothing: 120, reheat: 1, t0: 5 },
+    camera: { type: 'chase', offset: [-3, -4, 30], look: [0, 3, -40], fov: 62, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
   }),
 
   // ===== Break A: the stratosphere, then down under the cloud deck and up into it =====
@@ -870,7 +926,7 @@ export default [
       shake: 0.12,
     },
   }),
-  // ===== Drop B: out of the clouds, Yosemite, the Grand Canyon =====
+  // ===== Drop B: out of the clouds, a loop and a roll above them, Mount Fuji =====
   shot(24, 2, {
     name: 'c13a-cloud-breakout',
     origin: CHAMONIX,
@@ -893,15 +949,45 @@ export default [
     aircraft: { path: CLOUD_CLIMB, ...CLOUD_CLIMB_OPTIONS, t0: 52, reheat: 1 },
     camera: { type: 'chase', offset: [-4, 3, 28], look: [0, 1, -60], fov: 55, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
   }),
+  // l1, l2, l3: one loop above the cloud deck, up into the morning sun
   shot(28, 2, {
-    name: 'c2-clouds-into-sun',
+    name: 'l1-loop-pull',
     origin: CHAMONIX,
-    env: CLOUDS_LOW_SUN,
-    aircraft: { path: CLOUDS_WEST, speed: 240, t0: 6 },
-    camera: { type: 'chase', offset: [3, 1, 22], look: [0, 1, -60], fov: 55, lag: 0.15, shake: 0.1 },
+    env: CLOUD_CEILING,
+    aircraft: { figure: LOOP, ...LOOP_OPTIONS, t0: LOOP_PULL - 0.7, reheat: 1 },
+    // The game's chase view: the horizon drops away as it pulls up
+    camera: { type: 'game', fov: 70 },
+  }),
+  shot(30, 2, {
+    name: 'l2-loop-top',
+    origin: CHAMONIX,
+    env: CLOUD_CEILING,
+    aircraft: { figure: LOOP, ...LOOP_OPTIONS, t0: LOOP_TOP - BAR, reheat: 1 },
+    // Ahead of the aircraft, riding its frame: inverted over the top, the sea of clouds above it
+    camera: {
+      type: 'orbit',
+      radius: 24,
+      azimuth: [
+        [0, 205],
+        [4.3, 160],
+      ],
+      elevation: [
+        [0, 16],
+        [4.3, 22],
+      ],
+      fov: 50,
+    },
+  }),
+  shot(32, 2, {
+    name: 'l3-loop-exit',
+    origin: CHAMONIX,
+    env: CLOUD_CEILING,
+    aircraft: { figure: LOOP, ...LOOP_OPTIONS, t0: LOOP_END - 2 * BAR + 0.4, reheat: 1 },
+    // Down the back of the loop toward the clouds, and the pull-out just above them
+    camera: { type: 'chase', offset: [-4, 4, 26], look: [0, 1, -40], fov: 60, lag: 0.3, shake: 0.12 },
   }),
   // A slight pull-up, the roll (360° in 2.8 s), then the wings overshoot level and settle
-  shot(30, 3, {
+  shot(34, 3, {
     name: 'c3-aileron-roll',
     origin: CHAMONIX,
     env: CLOUDS_LOW_SUN,
@@ -925,107 +1011,101 @@ export default [
     },
     camera: { type: 'chase', offset: [-10, 4, 16], look: [0, 0, -4], fov: 42, lag: 0.1, bankFollow: 0, shake: 0.1 },
   }),
-  shot(33, 3, {
-    name: 'c6-half-dome',
-    origin: YOSEMITE,
-    env: YOSEMITE_PHOTO,
-    aircraft: {
-      path: YOSEMITE_RUN,
-      ...YOSEMITE_OPTIONS,
-      t0: 22,
-      reheat: [
-        [0, 0],
-        [1.5, 1],
-      ],
-    },
+  // fj1, fj2, fj3: one flight up the south-west flank of Mount Fuji, inverted over its crater, down the far side
+  shot(37, 2, {
+    name: 'fj1-fuji-flank',
+    origin: FUJI_ORIGIN,
+    env: FUJI_MORNING,
+    aircraft: { figure: FUJI_FIGURE, ...FUJI_OPTIONS, t0: FUJI_ROLL - 2 * BAR - 0.2, reheat: 1 },
+    // Above and behind, looking down its climb: the red flank below, the rim ahead
     camera: {
       type: 'chase',
       offset: [
-        [0, [-38, 4, 18]],
-        [6.1, [-24, 2, -30]],
+        [0, [7, 11, 34]],
+        [4.3, [3, 8, 26]],
       ],
-      look: [0, 0, 0],
-      fov: 45,
-      lag: 0.08,
-      bankFollow: 0.2,
+      look: [0, -16, -60],
+      fov: 58,
+      lag: 0.2,
       shake: 0.1,
     },
   }),
-  shot(36, 4, {
-    name: 'c7-canyon-tracking',
-    origin: GRAND_CANYON,
-    env: CANYON_PHOTO,
-    aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, t0: 44 },
+  shot(39, 3, {
+    name: 'fj2-fuji-crater',
+    origin: FUJI_ORIGIN,
+    env: FUJI_MORNING,
+    aircraft: { figure: FUJI_FIGURE, ...FUJI_OPTIONS, t0: FUJI_ROLL - 0.4, reheat: 1 },
+    // Behind and above, rising as it rolls inverted: its belly up, the crater opening below
     camera: {
-      type: 'chase',
-      offset: [
-        [0, [-110, 10, 85]],
-        [7.9, [-110, 10, -85]],
+      type: 'orbit',
+      world: true,
+      radius: [
+        [0, 30],
+        [6, 46],
       ],
-      look: [0, 0, 0],
-      fov: 30,
-      lag: 0,
-      bankFollow: 0,
-      shake: 0.08,
-    },
-  }),
-  shot(40, 2, {
-    name: 'c9-canyon-front',
-    origin: GRAND_CANYON,
-    env: CANYON_PHOTO,
-    aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, t0: 22, reheat: 1 },
-    camera: {
-      type: 'chase',
-      offset: [
-        [0, [-6, 3, -45]],
-        [4.3, [-14, 2, -32]],
+      azimuth: [
+        [0, 25],
+        [6, -18],
       ],
-      look: [0, 0, 0],
+      elevation: [
+        [0, 38],
+        [6, 64],
+      ],
+      look: [0, 0, -6],
       fov: 52,
-      lag: 0.05,
-      bankFollow: 0.3,
-      shake: 0.1,
+      shake: 0.08,
     },
   }),
   shot(42, 2, {
-    name: 'c15-canyon-fixed',
-    origin: GRAND_CANYON,
-    env: CANYON_PHOTO,
-    aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, reheat: 1 },
+    name: 'fj3-fuji-descent',
+    origin: FUJI_ORIGIN,
+    env: FUJI_MORNING,
+    aircraft: { figure: FUJI_FIGURE, ...FUJI_OPTIONS, t0: FUJI_UPRIGHT + 0.3, reheat: 1 },
+    // Ahead of it and above its line, looking back: the summit it has just crossed behind it
     camera: {
-      type: 'fixed',
-      at: { pathTime: 25, side: -300, msl: 1330 },
-      passAt: 3,
-      zoom: 0.15,
-      zoomMin: 8,
-      zoomMax: 60,
+      type: 'chase',
+      offset: [
+        [0, [-8, 8, -34]],
+        [4.3, [-13, 10, -24]],
+      ],
+      look: [0, -1, 0],
+      fov: 48,
       lag: 0.08,
       shake: 0.1,
     },
   }),
+
+  // h1, h2: one flight into the crater of Mount St Helens and round its dome
   shot(44, 2, {
-    name: 'c10-canyon-plunge',
-    origin: GRAND_CANYON,
-    env: CANYON_PHOTO,
-    aircraft: { path: CANYON_RUN, speed: 240, smoothing: 300, t0: 34, reheat: 1 },
-    camera: {
-      type: 'chase',
-      offset: [0, 20, 28],
-      look: [0, -4, -14],
-      fov: 60,
-      lag: 0.25,
-      bankFollow: 0.2,
-      shake: 0.08,
-    },
+    name: 'h1-st-helens-breach',
+    origin: ST_HELENS_ORIGIN,
+    env: ST_HELENS_MORNING,
+    aircraft: { figure: ST_HELENS_FIGURE, ...ST_HELENS_OPTIONS, t0: ST_HELENS_ROLL - 2 * BAR, reheat: 1 },
+    camera: { type: 'chase', offset: [6, 9, 32], look: [0, -8, -60], fov: 58, lag: 0.2, shake: 0.1 },
   }),
   shot(46, 2, {
-    name: 'c12-canyon-pull-up',
-    origin: GRAND_CANYON,
-    env: CANYON_PHOTO,
-    aircraft: { path: CANYON_PULL, speed: 240, maxGradient: 3, smoothing: 120, reheat: 1, t0: 5 },
-    camera: { type: 'chase', offset: [-3, -4, 30], look: [0, 3, -40], fov: 62, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
+    name: 'h2-st-helens-break',
+    origin: ST_HELENS_ORIGIN,
+    env: ST_HELENS_MORNING,
+    aircraft: { figure: ST_HELENS_FIGURE, ...ST_HELENS_OPTIONS, t0: ST_HELENS_ROLL - 0.3, reheat: 1 },
+    // Above and behind, outside the turn: its back toward the camera, the dome and the crater floor beyond
+    camera: {
+      type: 'orbit',
+      world: true,
+      radius: 32,
+      azimuth: [
+        [0, -15],
+        [4.3, -50],
+      ],
+      elevation: [
+        [0, 42],
+        [4.3, 55],
+      ],
+      look: [0, 0, -4],
+      fov: 55,
+      shake: 0.1,
+    },
   }),
-
   // ===== Break B: sunset over the Grand Canyon, afterglow above the Alps =====
   shot(48, 5, {
     name: 'd1-sunset-crossing',
@@ -1145,7 +1225,6 @@ export default [
       shake: 0.12,
     },
   }),
-
   shot(62, 2, {
     name: 'e7-moonlight',
     origin: CHAMONIX,
@@ -1166,7 +1245,7 @@ export default [
     },
   }),
 
-  // ===== Drop C: sunrise, the Himalaya, the Alps, the summit of Mont Blanc =====
+  // ===== Drop C: sunrise, the Himalaya, the Karakoram, the summit of Mont Blanc =====
   shot(64, 4, {
     name: 'f1-sunrise-climb',
     origin: CHAMONIX,
@@ -1174,7 +1253,7 @@ export default [
     aircraft: { path: SUNRISE_CLIMB, speed: 250, maxGradient: 1.2, smoothing: 150, reheat: 1, t0: 13.3 },
     camera: { type: 'chase', offset: [-3, 3, 26], look: [0, 3, -60], fov: 58, lag: 0.25, bankFollow: 0.3, shake: 0.12 },
   }),
-  shot(68, 4, {
+  shot(68, 2, {
     name: 'f13-everest-sunrise',
     origin: EVEREST,
     env: EVEREST_SUNRISE,
@@ -1183,16 +1262,16 @@ export default [
     camera: {
       type: 'fixed',
       at: EVEREST_SUN_CAMERA,
-      passAt: 3.7,
+      passAt: 2.4,
       fov: 9,
       lag: 0.1,
       // Stops on the sun and the summit as the aircraft crosses it, which slips out of frame
-      release: 3.7,
+      release: 2.4,
       releaseTime: 0.5,
       follow: 0,
     },
   }),
-  shot(72, 2, {
+  shot(70, 2, {
     name: 'f2-everest-pass',
     origin: EVEREST,
     env: HIMALAYA,
@@ -1211,14 +1290,14 @@ export default [
       fov: 50,
     },
   }),
-  shot(74, 2, {
+  shot(72, 2, {
     name: 'f3-everest-summit',
     origin: EVEREST,
     env: HIMALAYA,
     aircraft: { path: EVEREST_PASS.map((p) => ({ ...p, msl: 9050 })), speed: 240, reheat: 1, t0: 4 },
-    camera: { type: 'chase', offset: [6, 3, 30], look: [0, -12, -220], fov: 58, lag: 0.2, bankFollow: 0.3, shake: 0.1 },
+    camera: { type: 'chase', offset: [6, 3, 30], look: [0, 14, -220], fov: 58, lag: 0.2, bankFollow: 0.3, shake: 0.1 },
   }),
-  shot(76, 2, {
+  shot(74, 2, {
     name: 'f14-ama-dablam-orbit',
     origin: EVEREST,
     env: HIMALAYA,
@@ -1241,36 +1320,40 @@ export default [
       fov: 42,
     },
   }),
-  shot(78, 2, {
-    name: 'f15-matterhorn-overtake',
-    origin: ZERMATT,
-    env: MATTERHORN_PHOTO,
-    aircraft: { path: MATTERHORN_RUN, speed: 240, reheat: 1, t0: (4000 - 30) / 240 },
-    // Flying toward the summit, overtaken by the aircraft, which heads on for it
-    camera: {
-      type: 'path',
-      points: MATTERHORN_CAMERA_RUN,
-      speed: 150,
-      look: { ...MATTERHORN, msl: 4250 },
-      fov: 40,
-      shake: 0.1,
-    },
+  // n1, n2: one flight toward the Rupal face of Nanga Parbat and up it
+  shot(76, 2, {
+    name: 'n1-nanga-approach',
+    origin: NANGA_ORIGIN,
+    env: NANGA_MORNING,
+    aircraft: { figure: NANGA_FIGURE, ...NANGA_OPTIONS, t0: 20, reheat: 1 },
+    camera: { type: 'chase', offset: [5, 4, 30], look: [0, 6, -80], fov: 52, lag: 0.2, shake: 0.1 },
   }),
-  // f16, f11, f12: one flight past the summit of Mont Blanc and up to the vertical
+  shot(78, 2, {
+    name: 'n2-nanga-climb',
+    origin: NANGA_ORIGIN,
+    env: NANGA_MORNING,
+    aircraft: { figure: NANGA_FIGURE, ...NANGA_OPTIONS, t0: NANGA_PULL - 0.4, reheat: 1 },
+    // Behind and above its back: it pulls up along the face, which runs below it
+    camera: { type: 'chase', offset: [4, 12, 26], look: [0, -4, -60], fov: 58, lag: 0.3, shake: 0.12 },
+  }),
+  // f10, f11, f12: one flight past the summit of Mont Blanc and up to the vertical
   shot(80, 2, {
-    name: 'f16-mont-blanc-escort',
+    name: 'f10-summit-run',
     origin: CHAMONIX,
     env: CHAMONIX_PHOTO,
     aircraft: { path: SUMMIT_CLIMB, ...SUMMIT_OPTIONS, t0: SUMMIT_TIME - BAR },
-    // Long lens, alongside at the same speed: the summit dome sweeps behind the aircraft
+    // Ahead of it, sliding from its left to its nose: it comes on, the Italian side behind it
     camera: {
-      type: 'path',
-      points: SUMMIT_ESCORT,
-      speed: 240,
-      t0: SUMMIT_TIME - BAR,
-      look: 'aircraft',
-      fov: 14,
-      shake: 0.08,
+      type: 'chase',
+      offset: [
+        [0, [-16, 3, -30]],
+        [4.3, [-5, 2, -40]],
+      ],
+      look: [0, 0, 0],
+      fov: 45,
+      lag: 0.05,
+      bankFollow: 0.3,
+      shake: 0.1,
     },
   }),
   shot(82, 2, {
@@ -1292,7 +1375,17 @@ export default [
     name: 'f12-summit-vertical',
     origin: CHAMONIX,
     env: CHAMONIX_PHOTO,
-    aircraft: { path: SUMMIT_CLIMB, ...SUMMIT_OPTIONS, reheat: 1, t0: SUMMIT_TIME + 3 * BAR },
+    aircraft: {
+      path: SUMMIT_CLIMB,
+      ...SUMMIT_OPTIONS,
+      reheat: 1,
+      t0: SUMMIT_TIME + 3 * BAR,
+      // A slow roll on the way up
+      roll: [
+        [3.2, 0],
+        [7.6, 360],
+      ],
+    },
     // Behind and below the aircraft, aimed 12° up between it and the horizon
     // (the orbit's frame pitches with the climb: from 35 to 60° of climb, 25°
     // above its axis is 10 to 35° below the aircraft): the climbing aircraft
