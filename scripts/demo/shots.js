@@ -77,7 +77,11 @@ const sunCrossing = (camera, env, distance) =>
 function moonPosition({ lat, lon }, dayOfYear, timeOfDay) {
   const jd = julianDate(dayOfYear, timeOfDay, lon);
   const moon = moonDirectionECI(jd, new THREE.Vector3()).applyMatrix4(eciToEcefMatrix(jd));
-  const up = new THREE.Vector3(Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD));
+  const up = new THREE.Vector3(
+    Math.cos(lat * RAD) * Math.cos(lon * RAD),
+    Math.cos(lat * RAD) * Math.sin(lon * RAD),
+    Math.sin(lat * RAD),
+  );
   const east = new THREE.Vector3(-Math.sin(lon * RAD), Math.cos(lon * RAD), 0);
   const north = new THREE.Vector3().crossVectors(up, east);
   return {
@@ -116,6 +120,7 @@ const YOSEMITE = [37.73, -119.62];
 const GRAND_CANYON = [36.09, -112.1];
 const EVEREST = [27.98, 86.87];
 const ZERMATT = [45.99, 7.7];
+const ALETSCH = [46.49, 8.03];
 
 const MONT_BLANC = at(45.8326, 6.8652);
 const MATTERHORN = at(45.9763, 7.6586);
@@ -155,6 +160,12 @@ const CLOUDS_LOW_SUN = {
  */
 /** Chamonix valley: azimuth 155°, elevation 44° */
 const CHAMONIX_PHOTO = { dayOfYear: 260, timeOfDay: 10.8 };
+/**
+ * Aletsch glacier: azimuth 130–145°, elevation 30–40°; flown with a lower sun
+ * from nearly the same side (azimuth 113°, elevation 24°), whose relief
+ * shading keeps the snowfields from reading flat white
+ */
+const ALETSCH_PHOTO = { dayOfYear: 260, timeOfDay: 8.25 };
 /** Matterhorn: azimuth 165°, elevation 40° (CHAMONIX_PHOTO an hour later) */
 const MATTERHORN_PHOTO = { dayOfYear: 260, timeOfDay: 11.2 };
 /** Yosemite Valley: azimuth 158°, elevation 37° */
@@ -216,26 +227,96 @@ const MORNING_CLOUDS = { dayOfYear: 260, timeOfDay: 10.8, showClouds: true, clou
 // Flight paths
 // ---------------------------------------------------------------------------
 
-/** Chamonix valley, south-west to north-east, low level */
-const VALLEY = [
-  at(45.893, 6.795),
-  at(45.906, 6.834),
-  at(45.922, 6.866),
-  at(45.945, 6.893),
-  at(45.97, 6.912),
-  at(45.99, 6.925),
-].map(agl(60));
-const VALLEY_SW = [...VALLEY].reverse();
 /**
- * Up the Chamonix valley from below the town, 130 m above the floor, one steady
- * turn of 3 km radius where the valley bends at Chamonix (2 g at 240 m/s,
- * about 20° of heading), then on toward Argentière
+ * Over the Aletsch glacier, eastward along the Aletschfirn: level at about
+ * 3,920 m, then suddenly down, pushing over a 450 m radius into an 82° dive,
+ * a pull-out over the same radius (about 9 g at 200 m/s) to level flight
+ * 250 m above the ice just before Konkordiaplatz, a break turn of 60° to the
+ * right there (456 m radius, about 9 g, 84° of bank) and down the Grosser
+ * Aletschgletscher. Sampled every 2° along the arcs and every 30 m along the
+ * dive: the altitude eases between points, so that sparse points would
+ * climb and descend in steps. The ridge of the Jungfrau, the Mönch and the
+ * Eiger stays out of the views: seen from the south, the imagery of their
+ * north faces is draped over the rounded summits of the relief as grey
+ * vertical streaks.
  */
-const VALLEY_BEND = [
-  ...bend(at(45.9013, 6.8288), at(45.9225, 6.8705), at(45.9766, 6.9218), 3000, 8, { agl: 130 }),
-  at(45.9835, 6.9311, { agl: 130 }),
+const ALETSCH_ENTRY = at(46.4955, 7.975);
+const KONKORDIA = at(46.4976, 8.0402);
+const ALETSCH_EXIT = at(46.477, 8.059);
+const ALETSCH_IN = bearing(ALETSCH_ENTRY, KONKORDIA);
+const ALETSCH_LEVEL_MSL = 3000;
+/** Distance from ALETSCH_ENTRY, along ALETSCH_IN, where the pull-out ends (m) */
+const ALETSCH_LEVEL_AT = 4600;
+const ALETSCH_PULL = 450;
+const ALETSCH_DIVE = 82;
+const ALETSCH_DIVE_LENGTH = 150;
+/** Level flight before the push into the dive (m) */
+const ALETSCH_LEVEL_BEFORE = 600;
+const ALETSCH_SPEED = 200;
+const aletschPoint = (d, msl) => offset(ALETSCH_ENTRY, ALETSCH_IN, d, { msl });
+const ALETSCH_DIVE_SIN = Math.sin(ALETSCH_DIVE * RAD);
+const ALETSCH_DIVE_COS = Math.cos(ALETSCH_DIVE * RAD);
+const ALETSCH_PULL_START = {
+  d: ALETSCH_LEVEL_AT - ALETSCH_PULL * ALETSCH_DIVE_SIN,
+  h: ALETSCH_LEVEL_MSL + ALETSCH_PULL * (1 - ALETSCH_DIVE_COS),
+};
+const ALETSCH_DIVE_START = {
+  d: ALETSCH_PULL_START.d - ALETSCH_DIVE_LENGTH * ALETSCH_DIVE_COS,
+  h: ALETSCH_PULL_START.h + ALETSCH_DIVE_LENGTH * ALETSCH_DIVE_SIN,
+};
+const ALETSCH_TOP = {
+  d: ALETSCH_DIVE_START.d - ALETSCH_PULL * ALETSCH_DIVE_SIN,
+  h: ALETSCH_DIVE_START.h + ALETSCH_PULL * (1 - ALETSCH_DIVE_COS),
+};
+const ALETSCH_RUN = [
+  aletschPoint(ALETSCH_TOP.d - ALETSCH_LEVEL_BEFORE, ALETSCH_TOP.h),
+  aletschPoint(ALETSCH_TOP.d - ALETSCH_LEVEL_BEFORE / 2, ALETSCH_TOP.h),
+  aletschPoint(ALETSCH_TOP.d, ALETSCH_TOP.h),
+  // Push over into the dive
+  ...Array.from({ length: ALETSCH_DIVE / 2 }, (_, i) => {
+    const a = 2 * (i + 1) * RAD;
+    return aletschPoint(ALETSCH_TOP.d + ALETSCH_PULL * Math.sin(a), ALETSCH_TOP.h - ALETSCH_PULL * (1 - Math.cos(a)));
+  }),
+  // The dive
+  ...Array.from({ length: 4 }, (_, i) => {
+    const l = (ALETSCH_DIVE_LENGTH * (i + 1)) / 5;
+    return aletschPoint(ALETSCH_DIVE_START.d + l * ALETSCH_DIVE_COS, ALETSCH_DIVE_START.h - l * ALETSCH_DIVE_SIN);
+  }),
+  // Pull-out
+  ...Array.from({ length: ALETSCH_DIVE / 2 }, (_, i) => {
+    const a = (ALETSCH_DIVE - 2 * i) * RAD;
+    return aletschPoint(
+      ALETSCH_LEVEL_AT - ALETSCH_PULL * Math.sin(a),
+      ALETSCH_LEVEL_MSL + ALETSCH_PULL * (1 - Math.cos(a)),
+    );
+  }),
+  aletschPoint(ALETSCH_LEVEL_AT, ALETSCH_LEVEL_MSL),
+  // Break turn, then down the glacier
+  ...bend(ALETSCH_ENTRY, KONKORDIA, ALETSCH_EXIT, 456, 10)
+    .slice(1, -1)
+    .map((p) => ({ ...p, msl: ALETSCH_LEVEL_MSL })),
+  { ...ALETSCH_EXIT, msl: ALETSCH_LEVEL_MSL },
+  offset(ALETSCH_EXIT, bearing(KONKORDIA, ALETSCH_EXIT), 2500, { msl: 2900 }),
 ];
-const VALLEY_BEND_OPTIONS = { speed: 240, smoothing: 350, maxGradient: 0.3 };
+/**
+ * The arcs already hold the loads: the profile's smoothing would flatten them,
+ * and its load bounds read the curvature of the altitude against the distance
+ * on the map, which grows as 1/cos³ of the dive angle
+ */
+const ALETSCH_OPTIONS = {
+  speed: ALETSCH_SPEED,
+  smoothing: 40,
+  maxGradient: 20,
+  minLoad: -1000,
+  maxLoad: 1000,
+  turnLimit: 9.5,
+  maxBank: 85,
+  rollRate: 250,
+};
+/** Path time of a1's start: 1.4 s of level flight before the push into the dive */
+const ALETSCH_A1_T0 = ALETSCH_LEVEL_BEFORE / ALETSCH_SPEED - 1.4;
+/** a2 skips the last 0.6 s of the pull-out: it opens on the roll into the turn */
+const ALETSCH_A2_T0 = ALETSCH_A1_T0 + 4 * BAR + 0.6;
 
 /**
  * East to west over the ridge above Vallorcine (2 070 m), down 750 m onto
@@ -628,51 +709,65 @@ export default [
     },
   }),
 
-  // ===== Drop A: the Chamonix valley at low level, then over the ridge into the Bérard valley =====
-  // a1, a2, a3: one run up the valley, past a camera, into the bend, out toward Argentière
-  shot(0, 2, {
-    name: 'a1-valley-flyby',
-    origin: CHAMONIX,
-    env: CHAMONIX_PHOTO,
-    aircraft: { path: VALLEY_BEND, ...VALLEY_BEND_OPTIONS, reheat: 1 },
-    camera: {
-      type: 'fixed',
-      at: { pathTime: 8, side: 300, agl: 15 },
-      passAt: 1.6,
-      zoom: 0.3,
-      zoomMin: 6,
-      zoomMax: 60,
-      lag: 0.1,
-      shake: 0.1,
+  // ===== Drop A: a dive onto the Aletsch glacier, then over the ridge into the Bérard valley =====
+  // a1, a2, a3: one flight, down to the ice, the break turn at Konkordiaplatz, down the glacier
+  shot(0, 4, {
+    name: 'a1-aletsch-dive',
+    origin: ALETSCH,
+    env: ALETSCH_PHOTO,
+    aircraft: {
+      path: ALETSCH_RUN,
+      ...ALETSCH_OPTIONS,
+      t0: ALETSCH_A1_T0,
+      reheat: [
+        [0, 0],
+        [2.4, 0],
+        [3, 1],
+      ],
     },
-  }),
-  shot(2, 2, {
-    name: 'a2-valley-chase',
-    origin: CHAMONIX,
-    env: CHAMONIX_PHOTO,
-    aircraft: { path: VALLEY_BEND, ...VALLEY_BEND_OPTIONS, t0: 13.5 },
-    camera: { type: 'chase', offset: [5, 2.5, 26], look: [0, 0, -30], fov: 55, lag: 0.15, shake: 0.12 },
+    // The game's own chase view: it dives with the aircraft and lags its pull-out
+    camera: { type: 'game', fov: 70 },
   }),
   shot(4, 2, {
-    name: 'a3-valley-front',
-    origin: CHAMONIX,
-    env: CHAMONIX_PHOTO,
-    aircraft: { path: VALLEY_BEND, ...VALLEY_BEND_OPTIONS, t0: 19 },
-    camera: {
-      type: 'chase',
-      offset: [
-        [0, [-6, 3, -45]],
-        [4, [-14, 2, -34]],
+    name: 'a2-aletsch-break',
+    origin: ALETSCH,
+    env: ALETSCH_PHOTO,
+    aircraft: {
+      path: ALETSCH_RUN,
+      ...ALETSCH_OPTIONS,
+      t0: ALETSCH_A2_T0,
+      reheat: [
+        [0, 0],
+        [0.3, 1],
       ],
-      look: [0, 0, 0],
+    },
+    // Behind the left wing, banking with the aircraft: the glacier turns into a wall
+    camera: { type: 'chase', offset: [-5, 3, 24], look: [0, 0, -40], fov: 60, lag: 0.25, bankFollow: 1, shake: 0.18 },
+  }),
+  shot(6, 2, {
+    name: 'a3-aletsch-glacier',
+    origin: ALETSCH,
+    env: ALETSCH_PHOTO,
+    aircraft: { path: ALETSCH_RUN, ...ALETSCH_OPTIONS, t0: ALETSCH_A2_T0 + 2 * BAR, reheat: 1 },
+    // High behind, swinging to its left as it rolls out down the glacier
+    camera: {
+      type: 'orbit',
+      radius: 42,
+      azimuth: [
+        [0, 25],
+        [4.3, -10],
+      ],
+      elevation: [
+        [0, 14],
+        [4.3, 9],
+      ],
+      look: [0, 0, -60],
       fov: 50,
-      lag: 0.05,
-      bankFollow: 0.3,
       shake: 0.1,
     },
   }),
   // a4 to a7: one flight over the ridge, down to Le Buet, up the Bérard valley to the vertical
-  shot(6, 2, {
+  shot(8, 2, {
     name: 'a4-berard-ridge',
     origin: CHAMONIX,
     env: CHAMONIX_PHOTO,
@@ -690,7 +785,7 @@ export default [
       shake: 0.08,
     },
   }),
-  shot(8, 2, {
+  shot(10, 2, {
     name: 'a5-berard-dive',
     origin: CHAMONIX,
     env: CHAMONIX_PHOTO,
@@ -706,7 +801,7 @@ export default [
       shake: 0.08,
     },
   }),
-  shot(10, 2, {
+  shot(12, 2, {
     name: 'a6-berard-valley',
     origin: CHAMONIX,
     env: CHAMONIX_PHOTO,
@@ -721,27 +816,12 @@ export default [
     },
     camera: { type: 'chase', offset: [4, 2, 24], look: [0, 0, -40], fov: 58, lag: 0.15, bankFollow: 0.5, shake: 0.12 },
   }),
-  shot(12, 2, {
+  shot(14, 2, {
     name: 'a7-berard-vertical',
     origin: CHAMONIX,
     env: CHAMONIX_PHOTO,
     aircraft: { path: BERARD, ...BERARD_OPTIONS, t0: 35, reheat: 1 },
     camera: { type: 'chase', offset: [-3, -5, 28], look: [0, 3, -40], fov: 62, lag: 0.25, bankFollow: 0.3, shake: 0.1 },
-  }),
-  shot(14, 2, {
-    name: 'f10-heat-haze',
-    origin: CHAMONIX,
-    env: CHAMONIX_PHOTO,
-    aircraft: { path: VALLEY, speed: 230, reheat: 1 },
-    camera: {
-      type: 'fixed',
-      at: { pathTime: 34, side: 18, agl: 2 },
-      passAt: 0.35,
-      zoom: 0.12,
-      zoomMin: 2.5,
-      zoomMax: 70,
-      lag: 0.05,
-    },
   }),
 
   // ===== Break A: the stratosphere, then down under the cloud deck and up into it =====
@@ -1167,7 +1247,14 @@ export default [
     env: MATTERHORN_PHOTO,
     aircraft: { path: MATTERHORN_RUN, speed: 240, reheat: 1, t0: (4000 - 30) / 240 },
     // Flying toward the summit, overtaken by the aircraft, which heads on for it
-    camera: { type: 'path', points: MATTERHORN_CAMERA_RUN, speed: 150, look: { ...MATTERHORN, msl: 4250 }, fov: 40, shake: 0.1 },
+    camera: {
+      type: 'path',
+      points: MATTERHORN_CAMERA_RUN,
+      speed: 150,
+      look: { ...MATTERHORN, msl: 4250 },
+      fov: 40,
+      shake: 0.1,
+    },
   }),
   // f16, f11, f12: one flight past the summit of Mont Blanc and up to the vertical
   shot(80, 2, {
@@ -1176,7 +1263,15 @@ export default [
     env: CHAMONIX_PHOTO,
     aircraft: { path: SUMMIT_CLIMB, ...SUMMIT_OPTIONS, t0: SUMMIT_TIME - BAR },
     // Long lens, alongside at the same speed: the summit dome sweeps behind the aircraft
-    camera: { type: 'path', points: SUMMIT_ESCORT, speed: 240, t0: SUMMIT_TIME - BAR, look: 'aircraft', fov: 14, shake: 0.08 },
+    camera: {
+      type: 'path',
+      points: SUMMIT_ESCORT,
+      speed: 240,
+      t0: SUMMIT_TIME - BAR,
+      look: 'aircraft',
+      fov: 14,
+      shake: 0.08,
+    },
   }),
   shot(82, 2, {
     name: 'f11-summit-pull-up',

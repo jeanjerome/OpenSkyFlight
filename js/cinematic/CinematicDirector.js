@@ -3,9 +3,15 @@ import FlightPath from './FlightPath.js';
 import BankProfile from './BankProfile.js';
 import { isKeyed, sample, shake } from './keyframes.js';
 import GearSequence from '../flight/GearSequence.js';
+import ChaseCameraController from '../camera/ChaseCameraController.js';
 import { ALPHA_MAX } from '../constants/rafale.js';
+import { BOOM_DISTANCE, BOOM_HEIGHT } from '../constants/camera.js';
 
 const DEG = Math.PI / 180;
+
+/** Time step of the table of the game's chase view, and how long it runs before the shot to settle (s) */
+const GAME_STEP = 1 / 240;
+const GAME_WARMUP = 2;
 
 /** Time step of the table of the extra climb (s) */
 const CLIMB_STEP = 1 / 120;
@@ -71,7 +77,10 @@ const CANARD_PITCH = 0.8;
  *     clockwise seen from above) and `elevation` (°) in its heading frame;
  *   - 'path': flying its own path (`points`, `speed`) looking at the aircraft
  *     (`look: 'aircraft'`), along its way (`look: 'forward'`, `pitch` and
- *     `yaw` offsets in °) or at a place ({lat, lon, msl}).
+ *     `yaw` offsets in °) or at a place ({lat, lon, msl});
+ *   - 'game': the game's chase view flown with the keys or the gamepad
+ *     (ChaseCameraController.updateAttached): on its boom behind and above
+ *     the aircraft, turning with it in all three axes a little late.
  *   Every number may be keyed over the shot's time.
  */
 export default class CinematicDirector {
@@ -158,6 +167,7 @@ export default class CinematicDirector {
       }
     }
     this._climb = this.path && isKeyed(shot.aircraft.pitch) ? this._climbTable(shot) : null;
+    this._game = this.path && shot.camera.type === 'game' ? this._gameTable(shot) : null;
     return {
       pathDuration: this.path?.duration ?? null,
       t0: this._t0,
@@ -287,6 +297,52 @@ export default class CinematicDirector {
     return { from, heights };
   }
 
+  /**
+   * Orientation of the game's chase view every GAME_STEP over the shot: the
+   * game's controller run at a fixed step from GAME_WARMUP seconds before
+   * the shot, so that the view is the same whatever the frame rate
+   */
+  _gameTable(shot) {
+    const controller = new ChaseCameraController();
+    const view = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+    const state = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+    const frame = cloneFrame(this._frame);
+    const from = -GAME_WARMUP;
+    const n = Math.ceil(((shot.duration ?? 10) + 1 - from) / GAME_STEP) + 1;
+    const quaternions = new Float64Array(4 * n);
+    for (let k = 0; k < n; k++) {
+      this._aircraftFrame(this._t0 + from + k * GAME_STEP, frame);
+      state.position.copy(frame.position);
+      this._attitude(frame, state.quaternion);
+      controller.updateAttached(state, view, GAME_STEP);
+      view.quaternion.toArray(quaternions, 4 * k);
+    }
+    return { from, quaternions, n };
+  }
+
+  /** Orientation of the game's chase view at a shot time */
+  _gameView(t, out) {
+    const { from, quaternions, n } = this._game;
+    const f = Math.max(0, Math.min(n - 1, (t - from) / GAME_STEP));
+    const i = Math.min(n - 2, Math.floor(f));
+    out.fromArray(quaternions, 4 * i);
+    return out.slerp(this._q.fromArray(quaternions, 4 * (i + 1)), f - i);
+  }
+
+  /**
+   * Attitude of the airframe on a flight frame: the nose above the flight
+   * path by the angle of attack, which grows with the load (rad)
+   */
+  _attitude(frame, out) {
+    const alpha = Math.min(14, (this.shot.aircraft.alpha ?? 1.6) * frame.load) * DEG;
+    const nose = this._v[0].copy(frame.forward).applyAxisAngle(frame.right, alpha);
+    const up = this._v[1].crossVectors(frame.right, nose).normalize();
+    const back = this._v[2].copy(nose).negate();
+    this._m.makeBasis(frame.right, up, back);
+    out.setFromRotationMatrix(this._m);
+    return alpha;
+  }
+
   /** Aircraft position at a time along its path, raised by the extra climb */
   _aircraftAt(time, target) {
     this.path.positionAt(time, target);
@@ -352,12 +408,6 @@ export default class CinematicDirector {
   _updateAircraft(t) {
     const spec = this.shot.aircraft;
     const frame = this._aircraftFrame(this._t0 + t);
-    // Nose above the flight path by the angle of attack, which grows with the load
-    const alpha = Math.min(14, (spec.alpha ?? 1.6) * frame.load) * (Math.PI / 180);
-    const nose = this._v[0].copy(frame.forward).applyAxisAngle(frame.right, alpha);
-    const up = this._v[1].crossVectors(frame.right, nose).normalize();
-    const back = this._v[2].copy(nose).negate();
-    this._m.makeBasis(frame.right, up, back);
     const state = this.aircraft ?? {
       position: new THREE.Vector3(),
       quaternion: new THREE.Quaternion(),
@@ -375,7 +425,7 @@ export default class CinematicDirector {
       },
     };
     state.position.copy(frame.position);
-    state.quaternion.setFromRotationMatrix(this._m);
+    const alpha = this._attitude(frame, state.quaternion);
     state.yaw = Math.atan2(-frame.forward.x, -frame.forward.z);
     state.pitch = Math.asin(Math.max(-1, Math.min(1, frame.forward.y)));
     state.engines.core = sample(spec.core ?? 0.95, t);
@@ -542,6 +592,14 @@ export default class CinematicDirector {
           const w = this._toWorld(look);
           lookAt.set(w.x, w.msl, w.z);
         }
+        break;
+      }
+      case 'game': {
+        // On the boom of the game's view, looking along it
+        const view = this._gameView(t, cam.quaternion);
+        cam.position.set(0, BOOM_HEIGHT, BOOM_DISTANCE).applyQuaternion(view).add(target);
+        lookAt.set(0, 0, -100).applyQuaternion(view).add(cam.position);
+        up = c.set(0, 1, 0).applyQuaternion(view);
         break;
       }
       default:

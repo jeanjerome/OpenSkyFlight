@@ -51,7 +51,7 @@ const frameOf = (bar) => Math.max(0, Math.round((BAR0 + bar * BAR) * FPS));
 const TRANSITIONS = {
   'i1-sunrise-pan': ['fade', 1.2],
   'i2-sunrise-approach': ['fade', 0.8],
-  'a1-valley-flyby': ['fadewhite', 0.3],
+  'a1-aletsch-dive': ['fadewhite', 0.3],
   'b1-stratosphere': ['fadewhite', 0.5],
   'b3-under-deck': ['fade', 1.2],
   'c13a-cloud-breakout': ['fadewhite', 0.3],
@@ -89,7 +89,7 @@ const TITLES = [
     -5.2,
     -0.6,
   ],
-  ['montblanc', LOWER_THIRD('MONT BLANC MASSIF', 'France&ensp;·&ensp;4 808 m'), 0.6, 3.6],
+  ['aletsch', LOWER_THIRD('ALETSCH GLACIER', 'Switzerland'), 0.6, 3.6],
   ['strato', LOWER_THIRD('STRATOSPHERE', '17 000 m'), 16.5, 18.8],
   ['yosemite', LOWER_THIRD('YOSEMITE VALLEY', 'California'), 33.3, 35.8],
   ['canyon', LOWER_THIRD('GRAND CANYON', 'Arizona'), 36.3, 39.5],
