@@ -4,16 +4,25 @@
 // on both sides, projected across the aircraft (along x) onto the faces of
 // their parts that look that way; lettering reads the right way on each side
 // (toward the tail on the port side, toward the nose on starboard) while
-// shapes marked `fore` keep pointing at the nose. Those of the wings are
-// projected from above or below, on both wings.
+// shapes marked `fore` keep pointing at the nose. Those under the chines of
+// the forward fuselage, whose flanks look down as much as sideways, are laid
+// flat on the flank (`tilt`), as a stencil is: seen side on they are
+// foreshortened, as on the aircraft. Those of the wings are projected from
+// above or below, on both wings.
 import { coverage, loadFont, shapeMask, textMask } from './lettering.js';
 
 const FONTS = 'assets/models/rafale/ada/source/fonts';
 /** Mask resolution (px a metre): finer than the bake's texels */
 const PX = 800;
 
-/** Low-visibility dark grey of the lettering, and the colours of the insignia */
-const GREY = [72, 75, 80];
+/**
+ * Low-visibility grey of the lettering, some 30 % darker than the paint as on
+ * photographs; the darker grey of frames, the pale grey of the type's name on
+ * the rudder; the colours of the insignia
+ */
+const GREY = [97, 100, 105];
+const FRAME_GREY = [72, 75, 80];
+const PALE_GREY = [178, 181, 184];
 const WHITE = [228, 228, 224];
 const RED = [178, 34, 42];
 const DARK_RED = [118, 30, 34];
@@ -67,7 +76,7 @@ const roundel = (where, r) => [
 ];
 /** Formation light strip: an amber lens in its frame, `turn` degrees nose up */
 const strip = (where, length) => [
-  { ...where, fore: true, mask: shapeMask([rect(length + 0.03, 0.075)], PX), colour: GREY },
+  { ...where, fore: true, mask: shapeMask([rect(length + 0.03, 0.075)], PX), colour: FRAME_GREY },
   { ...where, fore: true, mask: shapeMask([rect(length, 0.045)], PX), colour: AMBER },
 ];
 
@@ -77,13 +86,16 @@ const strip = (where, length) => [
  * on the sides, z and the distance from the centreline on the wings: the
  * mask's centre, moved `along` metres in the reading direction), the mask,
  * turned `turn` degrees nose up, and its colour. `fore`: the mask's x runs
- * toward the nose on both sides. Laid in order, later over earlier.
+ * toward the nose on both sides. `tilt`: degrees below the horizontal that the
+ * flank carrying the marking looks; the mask lies in the flank's plane. Laid
+ * in order, later over earlier.
  */
 export const MARKINGS = [
-  // Side code low on the forward fuselage, ahead of the intake
+  // Side code under the chine of the forward fuselage, ahead of the intake
   {
     parts: FUSELAGE,
     at: [3.6, 1.76],
+    tilt: 49,
     mask: textMask(semibold, '30-SJ', PX, { capHeight: 0.24, tracking: 0.06 }),
     colour: GREY,
   },
@@ -94,16 +106,24 @@ export const MARKINGS = [
   ...strip({ parts: FUSELAGE, at: [4.66, 2.1] }, 0.28),
   // Rescue marking below it: a yellow arrow lettered SAUVETAGE pointing at the
   // canopy release ahead of it, and the release's instructions placard
-  { parts: FUSELAGE, at: [4.26, 1.98], fore: true, mask: shapeMask([arrow(0.4, 0.05, 0.06)], PX), colour: YELLOW },
+  {
+    parts: FUSELAGE,
+    at: [4.26, 1.98],
+    tilt: 25,
+    fore: true,
+    mask: shapeMask([arrow(0.4, 0.05, 0.06)], PX),
+    colour: YELLOW,
+  },
   {
     parts: FUSELAGE,
     at: [4.24, 1.98],
+    tilt: 25,
     mask: textMask(semibold, 'SAUVETAGE', PX, { capHeight: 0.026, tracking: 0.12 }),
     colour: BLACK,
   },
-  { parts: FUSELAGE, at: [4.53, 1.98], mask: shapeMask([rect(0.05, 0.05)], PX), colour: BLACK },
-  { parts: FUSELAGE, at: [4.55, 1.78], mask: shapeMask([rect(0.2, 0.085)], PX), colour: YELLOW },
-  { parts: FUSELAGE, at: [4.55, 1.78], mask: shapeMask([rect(0.185, 0.07)], PX), colour: BLACK },
+  { parts: FUSELAGE, at: [4.53, 1.98], tilt: 25, mask: shapeMask([rect(0.05, 0.05)], PX), colour: BLACK },
+  { parts: FUSELAGE, at: [4.55, 1.78], tilt: 40, mask: shapeMask([rect(0.2, 0.085)], PX), colour: YELLOW },
+  { parts: FUSELAGE, at: [4.55, 1.78], tilt: 40, mask: shapeMask([rect(0.185, 0.07)], PX), colour: BLACK },
   // Roundels: on the flanks behind the canards, above the wing roots, and on the wings, upper and lower
   ...roundel({ parts: FUSELAGE, at: [0.42, 2.1] }, 0.21),
   ...roundel({ parts: FUSELAGE, face: 'top', at: [-3.8, 4.65] }, 0.25),
@@ -119,25 +139,33 @@ export const MARKINGS = [
   {
     parts: FIN,
     at: [-6.4, 4.58],
-    mask: textMask(regular, '361', PX, { capHeight: 0.1, tracking: 0.04 }),
+    mask: textMask(semibold, '361', PX, { capHeight: 0.105, tracking: 0.06 }),
     colour: GREY,
   },
   {
     parts: RUDDER,
     at: [-7.02, 4.6],
     mask: textMask(regular, 'RAFALE', PX, { capHeight: 0.06, tracking: 0.12 }),
-    colour: GREY,
+    colour: PALE_GREY,
   },
   ...strip({ parts: FIN, at: [-5.42, 4.05], turn: -41 }, 0.4),
 ].map((m) => ({
   ...m,
   cos: Math.cos(((m.turn ?? 0) * Math.PI) / 180),
   sin: Math.sin(((m.turn ?? 0) * Math.PI) / 180),
+  // Across and down: where the flank carrying the marking looks
+  out: Math.cos(((m.tilt ?? 0) * Math.PI) / 180),
+  down: Math.sin(((m.tilt ?? 0) * Math.PI) / 180),
 }));
 
-/** Faces looking further sideways than this (|nx|) take the sides' markings, further up or down (|ny|) the wings' */
+/**
+ * Faces looking further sideways than this (|nx|) take the sides' markings,
+ * further up or down (|ny|) the wings'; a marking laid on a tilted flank goes
+ * on the faces within some 35° of where that flank looks
+ */
 const SIDEWAYS = 0.3;
 const UPWARD = 0.5;
+const ALIGNED = 0.82;
 
 /**
  * Markings over a colour (`sample`, RGB 0–255, changed in place) at a point
@@ -159,10 +187,11 @@ export function paintMarkings(sample, name, p, n) {
       y = Math.abs(p[0]) - m.at[1];
     } else {
       if (!side) continue;
+      if (m.tilt && Math.abs(n[0]) * m.out - n[1] * m.down < ALIGNED) continue;
       const along = m.along ?? 0;
-      // Toward the nose and up from the mask's centre, turned with the mask
+      // Toward the nose and up from the mask's centre (up the flank where it is tilted), turned with the mask
       const f = p[2] - (port ? m.at[0] - along : m.at[0] + along);
-      const u = p[1] - m.at[1];
+      const u = (p[1] - m.at[1]) / m.out;
       const fore = f * m.cos + u * m.sin;
       y = u * m.cos - f * m.sin;
       // Across the mask: in the reading direction, toward the tail on the port side

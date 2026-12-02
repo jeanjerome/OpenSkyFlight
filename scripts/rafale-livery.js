@@ -3,8 +3,9 @@
 // plain grey paint, its joints and rivets drawn from a panel map traced off
 // drawings (assets/models/rafale/ada/source/panels.json), its markings, each
 // panel its own tone and the weathering of the whole; the stores, landing gear
-// and cockpit from the model's former texture. Every part is unwrapped to
-// texels of its own, on which colour, roughness and relief are baked.
+// and cockpit each in their own plain colours (scripts/livery/parts.js). Every
+// part is unwrapped to texels of its own, on which colour, roughness and relief
+// are baked.
 //
 // The model: x span, positive on the left wing, y up, z forward, in metres.
 //
@@ -12,14 +13,14 @@
 import { Buffer } from 'node:buffer';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { readGltf } from './livery/gltf.js';
-import { decodePng, encodePng, createImage, sampleBilinear } from './livery/images.js';
+import { encodePng, createImage } from './livery/images.js';
 import { rasterTriangle, dilate, noise3, normalsFromHeight, nearStroke } from './livery/bake.js';
 import { unwrap } from './livery/unwrap.js';
 import { GRID_METRES, VIEWS, panelMap, toGrid } from './livery/panel-map.js';
 import { paintMarkings } from './livery/markings.js';
+import { measurePart, partColour } from './livery/parts.js';
 
 const MODEL = 'assets/models/rafale/Rafale.gltf';
-const FORMER_TEXTURE = 'assets/models/rafale/Rafale_texture.png';
 /** Panel lines in model metres (see scripts/livery/trace-panels.js), and how far from them (m) the bake looks */
 const PANEL_MAP = 'assets/models/rafale/ada/source/panels.json';
 const PANEL_REACH = 0.04;
@@ -33,8 +34,9 @@ const PAINT = [138, 141, 146];
 /** Tyre rubber and wheel hubs (sRGB) */
 const RUBBER = [34, 34, 36];
 const HUB = [150, 153, 157];
-/** Semi-matt paint */
+/** Semi-matt paint, matt rubber */
 const ROUGHNESS = 0.55;
+const RUBBER_ROUGHNESS = 0.85;
 /**
  * Bakes: the airframe, then the stores, landing gear and cockpit, each on its
  * own texture of `size` texels square with its unique texture coordinates;
@@ -80,7 +82,6 @@ const WEATHERING = { mottle: 0.05, streak: 0.09, aft: 0.08, streakLength: 0.5, s
 const facesDown = (n) => -n[1] >= Math.abs(n[0]);
 
 const { json, primitives } = readGltf(MODEL);
-const former = decodePng(readFileSync(FORMER_TEXTURE));
 
 // --- Intake ducts: the faces inside them, found as those that see the airframe
 // all round (rays cast over their hemisphere nearly all hit it) ---
@@ -175,32 +176,33 @@ const onTyre = (c, node) => {
 };
 
 /**
- * What colours a face of a painted part (centre `c`, normal `n`, triangle
- * `t` of its node): the plain paint, the paint darkening down an intake duct,
- * tyre rubber, hub grey, or the former texture (stores, gear legs, cockpit)
+ * What colours a face of a part (centre `c`, normal `n`, triangle `t` of its
+ * node): the airframe's paint, the paint darkening down an intake duct, tyre
+ * rubber, hub grey, or the part's own colours (stores, gear legs, cockpit)
  */
 function sourceOf(node, c, n, t) {
   if (node === 'Fuselage') return ducts.has(t) ? 'duct' : 'paint';
   if (/^(Slat.|Flap.|Eleron.|Kanard.|Tail|Rudder|FuelTank[LR])$/.test(node)) return 'paint';
   if (/Wheel/.test(node)) return onTyre(c, node) ? 'rubber' : 'hub';
   // Gear doors: their outer skin, flush with the underside
-  if (/^DoorsRear/.test(node)) return facesDown(n) && c[2] < 2.0 ? 'paint' : 'former';
-  if (/^DoorsFront/.test(node)) return facesDown(n) ? 'paint' : 'former';
-  return 'former';
+  if (/^DoorsRear/.test(node)) return facesDown(n) && c[2] < 2.0 ? 'paint' : 'part';
+  if (/^DoorsFront/.test(node)) return facesDown(n) ? 'paint' : 'part';
+  return 'part';
 }
 
 // --- Meshes: one a node, the vertices shared by faces of different sources split ---
-const meshes = new Map(); // node name → { positions, normals, uvs, sources, indices, material }
+const meshes = new Map(); // node name → { positions, normals, sources, indices, material }
 for (const prim of primitives) {
   const { position: P, normal: N, index: I } = prim;
-  const mesh = { positions: [], normals: [], uvs: [], sources: [], indices: [], material: prim.material };
+  const mesh = { positions: [], normals: [], sources: [], indices: [], material: prim.material };
   meshes.set(prim.node, mesh);
+  measurePart(prim.node, P);
   const vertices = new Map();
   for (let t = 0; t < I.length; t += 3) {
     const ids = [I[t], I[t + 1], I[t + 2]];
     const c = [0, 1, 2].map((k) => (P[ids[0] * 3 + k] + P[ids[1] * 3 + k] + P[ids[2] * 3 + k]) / 3);
     const n = [0, 1, 2].map((k) => N[ids[0] * 3 + k] + N[ids[1] * 3 + k] + N[ids[2] * 3 + k]);
-    const source = prim.material === 0 ? sourceOf(prim.node, c, n, t) : 'former';
+    const source = sourceOf(prim.node, c, n, t);
     for (const i of ids) {
       const key = `${i}:${source}`;
       let v = vertices.get(key);
@@ -209,7 +211,6 @@ for (const prim of primitives) {
         vertices.set(key, v);
         mesh.positions.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
         mesh.normals.push(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
-        mesh.uvs.push(prim.uv ? prim.uv[i * 2] : 0, prim.uv ? prim.uv[i * 2 + 1] : 0);
         mesh.sources.push(source);
       }
       mesh.indices.push(v);
@@ -269,7 +270,6 @@ function bakeGroup(group, parts, uv, texelsPerUnit) {
         texel: [out.uv[i * 2] * uv.width, out.uv[i * 2 + 1] * uv.height],
         p: [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]],
         n: [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]],
-        o: [mesh.uvs[v * 2] * former.width, mesh.uvs[v * 2 + 1] * former.height],
       };
     };
     for (let t = 0; t < out.indices.length; t += 3) {
@@ -279,15 +279,12 @@ function bakeGroup(group, parts, uv, texelsPerUnit) {
         const mix3 = (f) => [0, 1, 2].map((j) => a[f][j] * w0 + b[f][j] * w1 + c[f][j] * w2);
         const p = mix3('p');
         const nrm = normalize(mix3('n'));
-        if (source === 'former')
-          sampleBilinear(
-            former,
-            a.o[0] * w0 + b.o[0] * w1 + c.o[0] * w2,
-            a.o[1] * w0 + b.o[1] * w1 + c.o[1] * w2,
-            sample,
-          );
-        else if (source === 'rubber') sample.set(RUBBER);
-        else if (source === 'hub') sample.set(HUB);
+        let roughness = ROUGHNESS;
+        if (source === 'part') roughness = partColour(name, p, PAINT, sample);
+        else if (source === 'rubber') {
+          sample.set(RUBBER);
+          roughness = RUBBER_ROUGHNESS;
+        } else if (source === 'hub') sample.set(HUB);
         else {
           // Paint at the intakes' lips, near black past DUCT_DEPTH down the ducts
           const depth = source === 'duct' ? Math.min(1, Math.max(0, (INTAKE_LIP - p[2]) / DUCT_DEPTH)) : 0;
@@ -324,7 +321,7 @@ function bakeGroup(group, parts, uv, texelsPerUnit) {
         const shade = (1 + tone * PANEL_TONE + w.shade) * (1 - SEAM.dark * line) * (1 - RIVET.dark * rivet);
         const i = y * size + x;
         for (let ch = 0; ch < 3; ch++) color[i * 3 + ch] = sample[ch] * shade;
-        rough[i] = Math.min(0.85, Math.max(0.3, ROUGHNESS + tone * PANEL_ROUGHNESS + w.rough - 0.12 * rivet));
+        rough[i] = Math.min(0.85, Math.max(0.3, roughness + tone * PANEL_ROUGHNESS + w.rough - 0.12 * rivet));
         height[i] = -SEAM.depth * line + RIVET.height * rivet;
         written[i] = 1;
       });
@@ -461,7 +458,8 @@ function writeModel(gltfPath, binPath) {
             attributes: {
               POSITION: add(Float32Array.from(mesh.positions), 34962, 'VEC3', 5126, true),
               NORMAL: add(Float32Array.from(mesh.normals), 34962, 'VEC3', 5126),
-              TEXCOORD_0: add(Float32Array.from(mesh.uvs), 34962, 'VEC2', 5126),
+              // The glass is not baked and has no texture
+              ...(mesh.uvs && { TEXCOORD_0: add(Float32Array.from(mesh.uvs), 34962, 'VEC2', 5126) }),
             },
             indices: add(Uint32Array.from(mesh.indices), 34963, 'SCALAR', 5125),
             material: mesh.material,
