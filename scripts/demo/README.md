@@ -10,7 +10,7 @@ made entirely from the sources of this repository and one music file:
 | `scripts/cinematic-record.js` | Records shots frame by frame in Chrome, or saves preview stills |
 | `scripts/demo/edit.js` | Cuts the film on the music: transitions, letterbox, titles, grade |
 | `scripts/demo/thumbnail.js` | Draws the YouTube thumbnails from `demo/youtube/thumbnail*.html` |
-| `demo/youtube/youtube.md` | Titles, description, chapters and tags for YouTube (English and French) |
+| `demo/youtube/youtube.md` | Titles, description, chapters and tags for YouTube |
 
 The recorded clips, the renders and the images are not versioned: they are
 written under `demo/` and can all be made again from these sources.

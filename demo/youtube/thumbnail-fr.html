@@ -1,29 +1,34 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>
-  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
-  .bg { position: absolute; inset: 0; background: url(thumbnail-source.png) no-repeat; background-size: 2700px auto; background-position: -700px -200px;
-        filter: contrast(1.12) saturate(1.25) brightness(1.04); }
-  .shade { position: absolute; inset: 0; background:
-      linear-gradient(90deg, rgba(4,14,32,.85) 0%, rgba(4,14,32,.55) 30%, rgba(4,14,32,0) 50%),
-      radial-gradient(ellipse at 70% 50%, rgba(0,0,0,0) 45%, rgba(0,0,0,.45) 100%); }
-  .text { position: absolute; left: 90px; top: 110px; width: 1100px; font-family: 'Avenir Next Condensed', 'DIN Condensed', sans-serif; }
-  .name { font-weight: 800; font-size: 132px; line-height: .9; white-space: nowrap; color: #fff; letter-spacing: -1px;
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: radial-gradient(ellipse at 30% 20%, #243a5e, #0a1120 70%); }
+  body { font-family: 'Avenir Next Condensed', 'DIN Condensed', sans-serif; font-weight: 800; color: #fff; }
+  .win { position: absolute; left: 600px; top: 235px; width: 1500px; border-radius: 22px; overflow: hidden;
+         box-shadow: 0 50px 120px rgba(0,0,0,.7), 0 0 0 2px rgba(255,255,255,.12);
+         transform: perspective(2600px) rotateY(-9deg) rotateX(3deg) rotate(-1.5deg); transform-origin: left center; }
+  .chrome { height: 84px; background: #e8eaed; display: flex; align-items: center; padding: 0 26px; gap: 14px; }
+  .dot { width: 22px; height: 22px; border-radius: 50%; }
+  .red { background: #ff5f57; } .amber { background: #febc2e; } .green { background: #28c840; }
+  .url { margin-left: 26px; flex: 1; height: 50px; border-radius: 25px; background: #fff; font: 500 28px 'Avenir Next', sans-serif;
+         color: #333; display: flex; align-items: center; padding: 0 28px; }
+  .url b { color: #18a957; margin-right: 12px; }
+  .shot { height: 720px; background: url(thumbnail-source.png) no-repeat; background-size: 1650px auto; background-position: -40px -130px;
+          filter: contrast(1.1) saturate(1.2); }
+  .name { position: absolute; left: 80px; top: 40px; font-size: 150px; line-height: 1; letter-spacing: -1px; white-space: nowrap;
           text-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 40px rgba(0,0,0,.5); }
-  .ver { display: inline-block; margin-left: 18px; padding: 0 26px; font-size: 96px; line-height: 1.1; vertical-align: 14px;
-         color: #111; background: #ffd21f; border-radius: 18px; transform: rotate(-4deg); box-shadow: 0 10px 30px rgba(0,0,0,.45); text-shadow: none; }
-  .hook { margin-top: 40px; font-weight: 800; font-size: 96px; line-height: .95; color: #ffd21f; text-transform: uppercase;
-          text-shadow: 0 6px 0 rgba(0,0,0,.45), 0 0 34px rgba(0,0,0,.6); }
-  .hook span { color: #fff; }
-  .badges { position: absolute; left: 90px; bottom: 96px; display: flex; gap: 22px; font-family: 'Avenir Next Condensed', sans-serif; }
-  .badge { font-weight: 800; font-size: 54px; padding: 10px 30px 6px; border-radius: 14px; color: #fff; letter-spacing: 1px;
-           box-shadow: 0 8px 24px rgba(0,0,0,.45); }
-  .oss { background: #18a957; } .gpu { background: #2f6fe4; } .k4 { background: #e53935; }
+  .ver { display: inline-block; margin-left: 26px; padding: 0 30px; font-size: 118px; line-height: 1.12; vertical-align: 10px;
+         color: #111; background: #ffd21f; border-radius: 20px; transform: rotate(-4deg); box-shadow: 0 10px 30px rgba(0,0,0,.45); text-shadow: none; }
+  .hook { position: absolute; left: 80px; top: 285px; line-height: .92; text-transform: uppercase; text-shadow: 0 8px 40px rgba(0,0,0,.8); }
+  .lead { font-size: 76px; color: #9fc3ff; }
+  .punch { font-size: 172px; letter-spacing: -2px; }
+  .punch em { font-style: normal; color: #ffd21f; font-size: 104px; letter-spacing: 0; }
+  .foot { position: absolute; left: 84px; bottom: 70px; font-size: 50px; font-weight: 600; letter-spacing: 2px; color: #9fc3ff;
+          text-shadow: 0 4px 20px rgba(0,0,0,.8); }
 </style>
-<div class="bg"></div>
-<div class="shade"></div>
-<div class="text">
-  <div class="name">OpenSkyFlight<span class="ver">2.0</span></div>
-  <div class="hook">Toute la Terre<br><span>dans ton navigateur</span></div>
+<div class="win">
+  <div class="chrome"><div class="dot red"></div><div class="dot amber"></div><div class="dot green"></div><div class="url"><b>●</b>openskyflight — localhost:3000</div></div>
+  <div class="shot"></div>
 </div>
-<div class="badges"><div class="badge oss">OPEN SOURCE</div><div class="badge gpu">WebGPU</div><div class="badge k4">4K</div></div>
+<div class="name">OpenSkyFlight<span class="ver">2.1</span></div>
+<div class="hook"><div class="lead">Oui, c’est un</div><div class="punch">simple<br>onglet<br><em>de navigateur</em></div></div>
+<div class="foot">open source · WebGPU · 4K</div>

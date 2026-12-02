@@ -5,7 +5,7 @@
 // demo/youtube/thumbnail*.html, saved as PNG and JPG (1920x1080).
 //
 // Requires Google Chrome, ffmpeg and the recorded clips (scripts/demo/README.md).
-// Usage: node scripts/demo/thumbnail.js [--clips demo/clips] [--shot c3-aileron-roll] [--at 0.5]
+// Usage: node scripts/demo/thumbnail.js [--clips demo/clips] [--shot i2-dawn-burner] [--at 3.7]
 
 import { chromium } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
@@ -16,8 +16,8 @@ import { parseArgs } from 'node:util';
 const { values } = parseArgs({
   options: {
     clips: { type: 'string', default: 'demo/clips' },
-    shot: { type: 'string', default: 'c3-aileron-roll' },
-    at: { type: 'string', default: '0.5' },
+    shot: { type: 'string', default: 'i2-dawn-burner' },
+    at: { type: 'string', default: '3.7' },
   },
 });
 
